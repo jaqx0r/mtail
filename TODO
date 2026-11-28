@@ -1,147 +1,109 @@
-Implement a standard library, search path:
-  Means we can provide standard syslog decorator.
-  Requires figuring out where we keep standard library definitions, and what the syntax for import looks like.
+# mtail TODO
 
-Can't put trailing newlines in cases in parser test, requires changes to expr stmt
+## Issue #180: BEGIN Block Implementation
+- [x] **3.1** Create `examples/begin.mtail`
+- [x] **3.2** Add documentation for `begin` blocks in `docs/Language.md#begin-blocks`
+  - [x] **3.2.2** Document metric scoping rules for `begin` blocks: `hidden` metrics are not allowed in `begin` blocks.
+- [x] **2.1 & 2.2** Basic integration and compile-time test coverage for `begin` block lifecycle and variable declaration rules in `runtime_integration_test.go` and `checker_test.go`.
+- [ ] **2.5** Add test for `begin` block declaring end-only metrics (expect compile-time error)
+- [ ] **2.6** Add test for `begin` block runtime error handling (e.g., metric emission failure, invalid operations)
+- [ ] **2.7** Add test for `begin` block with runtime metric emission failure (e.g., invalid metric name)
 
-parse tree/ast testing? - expected AST as result from parse/check instead of
-    merely getting a result.  A similar version of this is in codegen_test.go:TestCodeGenFromAST
+## VM Memory Allocation Optimizations (4 Sequential Phases)
+- [ ] **Phase 1:** Replace `map[int]matchResult` with `[]matchResult`
+- [ ] **Phase 2:** Replace `groupcache` LRU with fixed-size ring buffer
+- [ ] **Phase 3:** Reuse key buffer for `Dload`/`Del`/`Expire` sized by scanning max operand
+- [ ] **Phase 4:** Pre-allocate thread struct inline and remove `sync.Pool`
 
-bytecode like
-[{push 1} {push 0} {cmp 1}
-{jm 6} {push 0} {jmp 7} {push 1} {jnm 13}
-{setmatched false} {mload 0} {dload 0} {inc <nil>} {setmatched true}]
-can be expressed as
-[{push 1} {push 0} {cmp 1}
-{jm 9}
-{setmatched false} {mload 0} {dload 0} {inc <nil>} {setmatched true}]
-but jnm 13 is from the condExpr and the previous is from a comparison binary
-    expr; an optimizer is needed to collapse the bytecode to undersand that
-    cmp, jm, push, jump, push, jnm in sequence like so is the same as a cmp, jm
-and we need to worry about the jump table too
-  reversed casts: s2i,i2s pairs as well
+## Language, Parser & AST
+- [ ] **Standard Library & Imports:** Implement a standard library, search path:
+  - Means we can provide standard syslog decorator.
+  - Requires figuring out where we keep standard library definitions, and what the syntax for import looks like.
+- [ ] **Parser Test Trailing Newlines:** Can't put trailing newlines in cases in parser test, requires changes to expr stmt.
+- [ ] **AST Expectation Testing:** parse tree/ast testing? - expected AST as result from parse/check instead of merely getting a result. A similar version of this is in `codegen_test.go:TestCodeGenFromAST`.
+- [ ] **String Constants:** Can't define string constants, like `const STRPTIME_FORMAT "Jan _2"`.
+- [ ] **Multiline Const Newlines:** Multiline const can't start with a newline, must be `const FOO // +\n...`, you might want to do this for long first fragments, e.g. `const FOO\n   /something/`.
+- [ ] **Multiple Match Chaining ($0 Redefinition):** Can't chain two matches in same expression like `getfilename() =~ 'name' && EXPR_RE` because `$0` is redefined. This seems like something you might want to do, and we are unlikely to want to use `$0`, but this is also true for the first capture group. Do we standardise on "the last pattern match wins"?
+- [ ] **Cross-Line Timestamp Sharing:** Can't set the timestamp when processing one log line and reuse it in another; must use the caching state metric pattern, hidden gauge time. (I think this shows up in the original mysql example.) Could one preserve the last parsed timestamp in VM state between runs? How does this interact with programs that never strptime because they have no timestamp in the log? `#pragma notimestamp`?
 
+## Compiler & Bytecode Optimizations
+- [ ] **Bytecode Optimizer:** Bytecode like
+  ```
+  [{push 1} {push 0} {cmp 1}
+  {jm 6} {push 0} {jmp 7} {push 1} {jnm 13}
+  {setmatched false} {mload 0} {dload 0} {inc <nil>} {setmatched true}]
+  ```
+  can be expressed as
+  ```
+  [{push 1} {push 0} {cmp 1}
+  {jm 9}
+  {setmatched false} {mload 0} {dload 0} {inc <nil>} {setmatched true}]
+  ```
+  but `jnm 13` is from the `condExpr` and the previous is from a comparison binary expr; an optimizer is needed to collapse the bytecode to understand that `cmp`, `jm`, `push`, `jump`, `push`, `jnm` in sequence like so is the same as a `cmp`, `jm` and we need to worry about the jump table too.
+  Reversed casts: `s2i`, `i2s` pairs as well.
+- [ ] **Implicit Int Cast Conversions:** Theory: Implicitly cast Int shouldn't get the S2i conversion applied to them. Do we need to name Implicit Int separate from Int and then not create s2i or other conversions for implicits (and we need to keep the runtime conversions?).
+- [ ] **AST Constant Folding:** Move const folding into parser during AST build. Const-fold identity functions.
+- [ ] **Constant Deduplication & Dead Code:** Trim unused string and regexp constants, as e.g. `/s/ && 1` gets optimised away. Collapse duplicate string and regexp constants.
+- [ ] **Onepass Program Detection:** Detect when a regular expression compiled doesn't have a onepass program, and report a compile warning. We can't do this today with the regexp API, because it's not an exported field, and the onepass compilation step is not an exported function. IF we can do this, we can warn the user that their regular expression has ambiguity and will backtrack. See `MATCH_NETWORK` below.
+- [ ] **Precision & AST Math:** Do we have a precision problem that should be solved by using `math/big` for literals in the AST? Extra credit: find out if the vm runtime should use big internally as well?
+- [ ] **Regex Prefix & Substring Prefiltering:** regular expression matching is expensive. prefilter on match prefix. for extra credit, filter on all substrings of the expressions, using aho-corasick.
 
-count stack size and preallocate stack
--> counts of push/pop per instruction
--> test to keep p/p counts updated
-: seems like a lot of work for not much return
+## VM Architecture & Performance
+- [ ] **Threaded Code VM Execution:** once the vm refactoring has completed, move the VM execute method into per-opcode functions, and use the same state machine function as in `lexer.NextToken()` to simulate threaded code as we don't get tail recursion in Go. The plan is to see if execution speed is same or better -- expect moving to function calls to be slower unless inlined, but gain in readability and reuse.
+- [ ] **Register-Based VM Architecture:** refactor vm further to replace stack with registers, we need typed registers to remove the pop runtime type cast. new opcodes to do migration from stack to register based ops required.
+- [ ] **Runtime Env Decoupling:** Move `loc` and `useCurrentYear` out of VM and into Runtime env.
+- [ ] **Opcode Type Coercion:** Replace `math.Pow` float casting in `Ipow` opcode with proper type coercion (`internal/runtime/vm/vm.go:762`).
+- [ ] **VM Instruction Profiler:** VM profiler, when enabled, times instructions so user gets feedback on where their program is slow.
+- [ ] **Backtracking Regex Investigation (`dhcpd.mtail`):** if you comment out the `MATCH_NETWORK` clause in `dhcpd.mtail` it gets 30x faster... because the regexp no longer backtracks... why... hints are that we execute in an NFA regular expression because it's unanchored.
+- [ ] **Zero-Copy Byte/String Conversions:** Avoid byte to string conversions in the tailer and vm `FindStringSubmatch` > https://dave.cheney.net/high-performance-go-workshop/dotgo-paris.html#strings_and_bytes . Pro: speed. Con: not sure how we manage utf-8 in `decode.go`?
+- [ ] **Submatch Index Allocation:** Use `FindSubmatchIndex` to avoid copies? Not sure if there's a performance win here, but we want to avoid `memcpy` if we can.
+- [ ] **Buffer Performance Benchmarking:** Why is `strings.Builder` slower than `bytes.Buffer` when the latter's docstring recommends the former?
 
+## Tailer, Logstream & I/O
+- [ ] **Socket Stream Unlinking:** In order to listen on an existing socket filepath, we must unlink and recreate it (`internal/tailer/logstream/logstream.go:110`).
+- [ ] **Glob Log Rotation Handling (`path/*`):** Test that when `path/*` is the logpathpattern that we handle log rotation, e.g. `log` -> `log.1`
+  - How can this work: we can't tell the difference between `log.1` being a rotation or a new log. This could work if we can have a tailer-level registry of filenames currently with a goroutine. But we don't know the name of the new file when filestream creates a new goroutine for the replacement; `fd.Stat()` doesn't return the new name of the file.
+  - Workaround: warn when `*` is the last of a glob pattern.
+- [ ] **Tailer / Logstream URL Parsing:** Both tailer and logstream probably don't need to do URL parsing. Tailer could do it on the log path patterns before filling up the poll patterns list. Non-globs don't need repolling, and any with a scheme can already be constructed by `TailPattern`.
+- [ ] **Expose Tailer Package:** Once the tailer can read from sockets, I'll move it out of `internal/`.
+- [ ] **Waker Package Refactoring:** Should the waker move into the tailer package?
 
-# Won't do
+## Metrics, Exporters & Logging
+- [ ] **Document Prefix Restriction:** Programs may not use `mtail_` as a metric prefix. Should just document this.
+- [ ] **Exporter Init Refactoring:** Move `expvar` descriptions in `internal/mtail/mtail.go:188` (`log_errors_total`, `prog_loads_total`, etc.) into `initExporter`.
+- [ ] **Decouple `StatusHTML`:** `StatusHTML` in vm reads expvars; can we not do that?
+- [ ] **Metrics Modernization:** Move from expvar to OpenSomething metrics.
+- [ ] **OpenTelemetry Trace Spans:** Find out if OpenTelemetry is better than OpenCensus when creating no-op trace spans.
+- [ ] **Exporter Package Restructuring:** Should the exporter move into the metric package?
+- [ ] **Logger Option:** Pass a Logger as an option to tailer and vm.
 
-X Use capture group references to feed back to declaring regular expression,
-X     noting unused caprefs,
-X     possibly flipping back to noncapturing (and renumbering the caprefs?)
-        X -> unlikely to implement, probably won't impact regexp speed
+## Code Quality & Micro-TODOs
+- [ ] **Multi-Line Positions:** Handle multi-line positions (`internal/runtime/compiler/position/position.go:40`).
+- [ ] **Composite Bucket Types:** Use composite type so we can typecheck the bucket directly, e.g. `hist[j] = i` (`internal/runtime/compiler/types/types.go:258`).
+- [ ] **Numeric Type Checking:** Enforce numeric rules on Counter/Gauge declarations (`internal/runtime/compiler/checker/checker.go:157`).
+- [ ] **LValue Evaluation Order:** Align LValue assignment checking order between `INC`/`DEC` and `ADD_ASSIGN` (`internal/runtime/compiler/checker/checker.go:663`).
+- [ ] **Server Constructor & Run Cleanup:** Constructor and `Server.Run()` cleanup once test server can trigger polls on components (`internal/mtail/mtail.go:175, 239`).
 
-When using a const by itself as a match condition, then we get warnings about
-    the capture group names not existing.
-    const A /(?<a>.*)/
-    A {
-      x[$a]++
-    }
-    ... => $a not defined in scope.
+## Tooling & Benchmarking
+- [ ] **CI Microbenchmarking Variance:** Benchmarks on GHA are too variable. Compute benchmarks old and new in same instance, per guidelines from "Software Microbenchmarking in the Cloud. How Bad is it Really?" Laaber et al.
+- [ ] **CI Flaky Test Rerun:** ci: rerun failed tests to see if they're flaky.
+- [ ] **Custom Linter / Govet:** Can we create a linter that checks for code patterns like `path.Join` and warns against them? Can govet be made to do this?
+- [ ] **Non-Stdlib Dependency List Command:** Get a list of non-stdlib deps:
+  ```sh
+  go list -f "{{if not .Standard}}{{.ImportPath}}{{end}}" $(go list -f '{{join .Deps "\n"}}' ./...)
+  ```
+  This is just a neat thing to remember for Go.
 
-
-Can't define string constants, like const STRPTIME_FORMAT "Jan _2"
-
-Multline const can't startwith a newline, must be const FOO // +\n..., yuo might want to do this for long first fragments, e.e.g const FOO\n   /somethign/
-
-Can't chain two matches in same expresison like getfilename() =~ 'name' &&
-    EXPR_RE because $0 is redefined
-    This seems like somethign you might weant to do, and we are unlikely to want to use $0, but this is also true for the first capture group.  Do we standardise on "the last pattern match wins"?
-
-
-Can't set the timestamp when processing one log line and reuse it in another; must use the
-    caching state metric pattern, hidden gauge time.  (I think this shows up in the original mysql example.)
-    Could one preserve the last parsed timestamp in VM state between runs?  How does this interact with programs that never strptime because they have no timestamp in the log?  #pragma notimestamp?
-
-Get a list of non-stdlib deps
-go list -f "{{if not .Standard}}{{.ImportPath}}{{end}}" $(go list -f '{{join .Deps "\n"}}' ./...)
-This is just a neat thing to remember for Go.
-
-Programs may not use mtail_ as a metric prefix.  Should just document this.
-
-
-Theory: Implicitly cast Int shouldn't get the S2i conversion applied to them.  Do we need to name Implicit Int separate from Int and then not create s2i or other conversions for implicits.  (and we need to keep the runtime conversions?)
-
-
-if you comment out the MATCH_NETWORK clase in dhcpd.mtail it gets 30x faster... because the regexp no longer backtracks... why...  hints are that we exeute in an NFA regular expression becayuse it's unanchored.
-
-
-Avoid byte to string conversions in the tailer and vm FindStringSubmatch > https://dave.cheney.net/high-performance-go-workshop/dotgo-paris.html#strings_and_bytes .  Pro: speed.  Con, not sure how we manage utf-8 in decode.go?
-
-Use FindSubmatchIndex to avoid copies?  Not sure if there's a performance win here, but we want to avoid memcpy if we can.
-
-
-Why is strings.Builder slower than bytes.Buffer when the latter's docstring recommends the former?
-
-
-ci: rerun failed tests to see if they're flaky.
-
-
-Find out if OpenTelemetry is better than OpenCensus when creating no-op trace spans.
-
-
-Test that when path/* is the logpathpattern that we handle log rotation, e.g. log -> log.1
- = how can this work, we can't tell the difference between log.1 being a rotation or a new log.  This could work if we can have a tailer-level registry of filenames currently with a goroutine.  But we don't know the name of the new file when filestream creates a new goroutine for the replacement; fd.Stat() doesn't return the new name of the file.
- - Workaround: warn when '*' is the last of a glob pattern.
-
-
-VM profiler, when enabled, times instructions so user gets feedback on where their program is slow.
-
-Can we create a linter that checks for code patterns like 'path.Join' and warns against them?  Can govet be made to do this?
-
-Detect when a regular expression compiled doesn't have a onepass program, and report a compile warning.  we can't do this today with the regexp API, because it's not an exported field, and the onepass compilation step is not an exported function.  IF we can do this, we can warn the user that their regular expression has ambiguity and will backtrack.  See MATCH_NETWORK above.
-
-Do we have a precision problem that shold be solved by using math/big for literals in the AST.  Extra credit: find out if the vm runtime should use big internally as well?
-
-regular expression matching is expensive.  prefilter on match prefix.  for extra credit, filter on all substrings of the expressions, using aho-corasick.
-
-once the vm refactoring has completed, move the VM execute method into per-opcode functions, and use the same state machine function as in lexer.NextToken() to simulate threaded code as we don't get tail recursion in Go.  The plan is to see if execution speed is same or better -- expect moving to function calls to be slower unless inlined, but gain in readability and reuse.
-
-refactor vm further to replace stack with registers, we need typed registers to remove the pop runtime type cast. new opcodes to do migration from stack to register based ops required
-
-
-Once the tailer can read from sockets, I'll move it out of `internal/`.
-
-
-Pass a Logger as an option to tailer and vm.
-
-StatusHTML in vm reads expvars; can we not do that?
-
-Move from expvar to OpenSomething metrics.
-
-Should the exporter move into the metric package?
-
-
-Should the waker move into the tailer package?
-
-
-Benchmarks on GHA are too variable.  Compute benchmarks old and new in same instance, per guidelines from "Software Microbenchmarking in the Cloud. How Bad is it Really?" Laaber et al.
-
-Move loc and useCurrentYear out of VM and into Runtime env.
-
-Move const folding into parser during AST build.
-Const-fold identity functions.
-
-
-Both tailer and logstream probably don't need to do URL parsing.  Tailer could do it on the log path patterns before filling up the poll patterns list.  Non-globs don't need repolling, and any with a scheme can already be constructed by TailPattern.
-
-
-Trim unused string and regexp constants, as .e.g /s/ && 1 gets optimised away.
-
-Collapse duplicate string and regexp constants.
-
-
-BEGIN (Issue #180)
-- [ ] 2.1 Add integration test: begin block lifecycle (startup → metric emission → shutdown) with error handling in `runtime_integration_test.go`
-- [] 2.2 Add test for metrics declared in BEGIN block (compile time error)
-- [ ] 2.5 Add test for begin block declaring end-only metrics (expect compile-time error)
-- [ ] 2.6 Add test for `begin` block runtime error handling (e.g., metric emission failure, invalid operations)
-- [ ] 2.7 Add test for `begin` block with runtime metric emission failure (e.g., invalid metric name)
-- [ ] 3.1 Create `examples/begin.mtail`
-- [ ] 3.2 Add documentation for `begin` blocks in `docs/Language.md#begin-blocks`
-  - [ ] 3.2.2 Document metric scoping rules for `begin` blocks
-    - `hidden` metrics are not allowed in `begin` blocks.
+## Won't Do / Low Priority
+- [x] **Const Pattern Match Scope Warning (Issue #191 — Fixed):**
+  When using a const by itself as a match condition, then we get warnings about the capture group names not existing.
+  ```mtail
+  const A /(?<a>.*)/
+  A {
+    x[$a]++
+  }
+  ... => $a not defined in scope.
+  ```
+  *(Fixed in compiler checker; test coverage in `runtime_integration_test.go`).*
+- [x] **Capture Group Back-Feeding:** Use capture group references to feed back to declaring regular expression, noting unused caprefs, possibly flipping back to noncapturing (and renumbering the caprefs?) -> unlikely to implement, probably won't impact regexp speed.
+- [x] **Stack Pre-Allocation Counting:** Count stack size and preallocate stack -> counts of push/pop per instruction -> test to keep p/p counts updated: seems like a lot of work for not much return.
