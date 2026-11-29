@@ -6,6 +6,6 @@
 	  ":automergePr",
       "helpers:pinGitHubActionDigestsToSemver"
   ],
-    "postUpdateOptions": ["gomodTidy"],
+    "postUpdateOptions": ["gomodTidy", "goModUpdateImportPaths"],
     "rebaseWhen" : "behind-base-branch"
 }
