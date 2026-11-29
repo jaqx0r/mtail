@@ -30,14 +30,14 @@ jobs:
       # create review
       pull-requests: write
     steps:
-      - uses: lewagon/wait-on-check-action@v1.9.1
+      - uses: lewagon/wait-on-check-action@369769072fe522a3a8a85c03c96af1e5242a1994 # v1.9.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           repo-token: ${{ github.token }}
           check-regexp: "test.*"
           wait-interval: 60
 
-      - uses: "actions/github-script@v9"
+      - uses: "actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3" # v9
         with:
           github-token: ${{ github.token }}
           script: |
