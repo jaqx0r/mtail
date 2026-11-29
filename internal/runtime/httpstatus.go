@@ -92,6 +92,11 @@ func (r *Runtime) WriteStatusHTML(w io.Writer) error {
 	return t.Execute(w, data)
 }
 
+const progzTemplate = `<ul>
+{{range $prog, $_ := .}}<li><a href="?prog={{$prog}}">{{$prog}}</a></li>
+{{end}}</ul>
+`
+
 func (r *Runtime) ProgzHandler(w http.ResponseWriter, req *http.Request) {
 	prog := req.URL.Query().Get("prog")
 	if prog != "" {
@@ -102,16 +107,21 @@ func (r *Runtime) ProgzHandler(w http.ResponseWriter, req *http.Request) {
 			http.Error(w, "No program found", http.StatusNotFound)
 			return
 		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		fmt.Fprint(w, handle.vm.DumpByteCode())
 		fmt.Fprintf(w, "\nLast runtime error:\n%s", handle.vm.RuntimeErrorString())
 		return
 	}
+	t, err := template.New("progz").Parse(progzTemplate)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	r.handleMu.RLock()
 	defer r.handleMu.RUnlock()
-	w.Header().Add("Content-type", "text/html")
-	fmt.Fprintf(w, "<ul>")
-	for prog := range r.handles {
-		fmt.Fprintf(w, "<li><a href=\"?prog=%s\">%s</a></li>", prog, prog)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := t.Execute(w, r.handles); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
-	fmt.Fprintf(w, "</ul>")
 }
