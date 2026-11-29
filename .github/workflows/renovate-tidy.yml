@@ -33,7 +33,7 @@ jobs:
         run: bazel mod tidy
 
       - name: Commit updated MODULE files
-        uses: stefanzweifel/git-auto-commit-action@v7
+        uses: stefanzweifel/git-auto-commit-action@d0b01107b5db882071f96de5dd4b54961ea93f4c # v7.2.1
         with:
           commit_message: 'chore(bazel): run bazel mod tidy'
           file_pattern: 'MODULE.bazel MODULE.bazel.lock'
