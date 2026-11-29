@@ -157,9 +157,13 @@ func (s *Store) Gc() error {
 	glog.Info("Running Store.Expire()")
 	now := time.Now()
 	return s.Range(func(m *Metric) error {
+		m.Lock()
+		defer m.Unlock()
 		if m.Limit > 0 && len(m.LabelValues) >= m.Limit {
 			for i := len(m.LabelValues); i > m.Limit; i-- {
-				m.RemoveOldestDatum()
+				if !m.removeOldestDatumLocked() {
+					break
+				}
 			}
 		}
 		for i := 0; i < len(m.LabelValues); i++ {
@@ -168,10 +172,7 @@ func (s *Store) Gc() error {
 				continue
 			}
 			if now.Sub(lv.Value.TimeUTC()) > lv.Expiry {
-				err := m.RemoveDatum(lv.Labels...)
-				if err != nil {
-					return err
-				}
+				m.removeDatumLocked(lv.Labels...)
 				i--
 			}
 		}

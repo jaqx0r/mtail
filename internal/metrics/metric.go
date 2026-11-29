@@ -116,6 +116,18 @@ func newMetric(keyLen int) *Metric {
 	}
 }
 
+// MarshalJSON returns a JSON encoding of the Metric.  It holds the read lock so
+// that the LabelValues slice is read consistently while another goroutine may
+// be appending a new label value under the write lock.
+func (m *Metric) MarshalJSON() ([]byte, error) {
+	m.RLock()
+	defer m.RUnlock()
+	// alias drops Metric's methods (including this one) to avoid recursion while
+	// keeping the exact same field layout and json tags.
+	type alias Metric
+	return json.Marshal((*alias)(m))
+}
+
 // buildLabelValueKey returns a unique key for the given labels.
 func buildLabelValueKey(labels []string) string {
 	var buf strings.Builder

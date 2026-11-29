@@ -21,6 +21,7 @@ go_test(
     name = "metrics_test",
     size = "small",
     srcs = [
+        "concurrency_test.go",
         "metric_test.go",
         "store_bench_test.go",
         "store_test.go",
