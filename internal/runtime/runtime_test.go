@@ -4,6 +4,9 @@
 package runtime
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -214,4 +217,58 @@ func TestLogLineFilter(t *testing.T) {
 		testutil.ExpectLinesReceivedNoDiff(t, tc.expected, linesReceived)
 	}
 
+}
+
+func TestProgzHandlerEscaping(t *testing.T) {
+	tests := []struct {
+		name         string
+		progName     string
+		expectedHTML string
+	}{
+		{
+			name:         "normal program name",
+			progName:     "test.mtail",
+			expectedHTML: "<ul>\n<li><a href=\"?prog=test.mtail\">test.mtail</a></li>\n</ul>\n",
+		},
+		{
+			name:         "xss tag and attribute breakout",
+			progName:     "\"><img src=x onerror=alert(1)>.mtail",
+			expectedHTML: "<ul>\n<li><a href=\"?prog=%22%3e%3cimg%20src%3dx%20onerror%3dalert%281%29%3e.mtail\">&#34;&gt;&lt;img src=x onerror=alert(1)&gt;.mtail</a></li>\n</ul>\n",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := metrics.NewStore()
+			lines := make(chan *logline.LogLine)
+			var wg sync.WaitGroup
+			r, err := New(lines, &wg, "", store)
+			testutil.FatalIfErr(t, err)
+			defer func() {
+				close(lines)
+				wg.Wait()
+			}()
+
+			err = r.CompileAndRun(tc.progName, strings.NewReader("/$/ {}\n"))
+			testutil.FatalIfErr(t, err)
+
+			req := httptest.NewRequest(http.MethodGet, "/progz", nil)
+			rec := httptest.NewRecorder()
+			r.ProgzHandler(rec, req)
+
+			res := rec.Result()
+			testutil.ExpectNoDiff(t, http.StatusOK, res.StatusCode)
+			testutil.ExpectNoDiff(t, "text/html; charset=utf-8", res.Header.Get("Content-Type"))
+			testutil.ExpectNoDiff(t, tc.expectedHTML, rec.Body.String())
+
+			progReq := httptest.NewRequest(http.MethodGet, "/progz?prog="+url.QueryEscape(tc.progName), nil)
+			progRec := httptest.NewRecorder()
+			r.ProgzHandler(progRec, progReq)
+
+			progRes := progRec.Result()
+			testutil.ExpectNoDiff(t, http.StatusOK, progRes.StatusCode)
+			testutil.ExpectNoDiff(t, "text/plain; charset=utf-8", progRes.Header.Get("Content-Type"))
+			testutil.ExpectNoDiff(t, "nosniff", progRes.Header.Get("X-Content-Type-Options"))
+		})
+	}
 }
