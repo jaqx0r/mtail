@@ -3,8 +3,9 @@
   "extends": [
       "config:recommended",
 	  ":automergeAll",
-	  ":automergePr"
+	  ":automergePr",
+      "helpers:pinGitHubActionDigestsToSemver"
   ],
     "postUpdateOptions": ["gomodTidy"],
-    "rebaseWhen" : "behind-base-branch",
+    "rebaseWhen" : "behind-base-branch"
 }
