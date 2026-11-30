@@ -48,7 +48,8 @@ func newSocketStream(ctx context.Context, wg *sync.WaitGroup, waker waker.Waker,
 
 // stream starts goroutines to read data from the stream socket, until Stop is called or the context is cancelled.
 func (ss *socketStream) stream(ctx context.Context, wg *sync.WaitGroup, waker waker.Waker) error {
-	l, err := net.Listen(ss.scheme, ss.address)
+	var lc net.ListenConfig
+	l, err := lc.Listen(ctx, ss.scheme, ss.address)
 	if err != nil {
 		logErrors.Add(ss.address, 1)
 		return err

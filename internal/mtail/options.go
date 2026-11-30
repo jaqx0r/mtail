@@ -71,7 +71,8 @@ func (opt bindAddress) apply(m *Server) error {
 	}
 	bindAddress := net.JoinHostPort(opt.address, opt.port)
 	var err error
-	m.listener, err = net.Listen("tcp", bindAddress)
+	var lc net.ListenConfig
+	m.listener, err = lc.Listen(m.ctx, "tcp", bindAddress)
 	return err
 }
 
@@ -83,7 +84,8 @@ func (opt BindUnixSocket) apply(m *Server) error {
 		return ErrDuplicateHTTPBindAddress
 	}
 	var err error
-	m.listener, err = net.Listen("unix", string(opt))
+	var lc net.ListenConfig
+	m.listener, err = lc.Listen(m.ctx, "unix", string(opt))
 	return err
 }
 

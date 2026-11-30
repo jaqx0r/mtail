@@ -145,6 +145,9 @@ func ReadTestData(file io.Reader, programfile string) metrics.MetricSlice {
 		}
 		glog.V(2).Infof("Metric is now %s", m)
 	}
+	if err := scanner.Err(); err != nil {
+		glog.Info(err)
+	}
 
 	storeList := make([]*metrics.Metric, 0)
 	/* #nosec G104 -- Always returns nil. nolint:errcheck */

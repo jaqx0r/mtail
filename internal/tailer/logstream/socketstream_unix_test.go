@@ -51,7 +51,8 @@ func TestSocketStreamReadCompletedBecauseSocketClosed(t *testing.T) {
 			}
 			checkLineDiff := testutil.ExpectLinesReceivedNoDiff(t, expected, ss.Lines())
 
-			s, err := net.Dial(scheme, addr)
+			var d net.Dialer
+			s, err := d.DialContext(ctx, scheme, addr)
 			testutil.FatalIfErr(t, err)
 
 			_, err = s.Write([]byte("1\n"))
@@ -95,7 +96,8 @@ func TestSocketStreamReadCompletedBecauseCancel(t *testing.T) {
 			ss, err := logstream.New(ctx, &wg, waker, sockName, logstream.OneShotDisabled)
 			testutil.FatalIfErr(t, err)
 
-			s, err := net.Dial(scheme, addr)
+			var d net.Dialer
+			s, err := d.DialContext(ctx, scheme, addr)
 			testutil.FatalIfErr(t, err)
 
 			_, err = s.Write([]byte("1\n"))
