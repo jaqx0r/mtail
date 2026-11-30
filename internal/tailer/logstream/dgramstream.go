@@ -47,7 +47,8 @@ func newDgramStream(ctx context.Context, wg *sync.WaitGroup, waker waker.Waker, 
 const datagramReadBufferSize = 131072
 
 func (ds *dgramStream) stream(ctx context.Context, wg *sync.WaitGroup, waker waker.Waker, oneShot OneShotMode) error {
-	c, err := net.ListenPacket(ds.scheme, ds.address)
+	var lc net.ListenConfig
+	c, err := lc.ListenPacket(ctx, ds.scheme, ds.address)
 	if err != nil {
 		logErrors.Add(ds.address, 1)
 		return err

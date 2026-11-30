@@ -3,5 +3,10 @@
     "exclude_files": {
       "internal/runtime/compiler/parser/parser\\.y": "goyacc generated error"
     }
+  },
+  "noctx": {
+    "exclude_files": {
+      "_test\\.go$": "Allow context-free calls in test files"
+    }
   }
 }

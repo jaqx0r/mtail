@@ -53,7 +53,8 @@ func TestDgramStreamReadCompletedBecauseSocketClosed(t *testing.T) {
 			}
 			checkLineDiff := testutil.ExpectLinesReceivedNoDiff(t, expected, ds.Lines())
 
-			s, err := net.Dial(scheme, addr)
+			var d net.Dialer
+			s, err := d.DialContext(ctx, scheme, addr)
 			testutil.FatalIfErr(t, err)
 
 			_, err = s.Write([]byte("1\n"))
@@ -98,7 +99,8 @@ func TestDgramStreamReadCompletedBecauseCancel(t *testing.T) {
 			ds, err := logstream.New(ctx, &wg, waker, sockName, logstream.OneShotDisabled)
 			testutil.FatalIfErr(t, err)
 
-			s, err := net.Dial(scheme, addr)
+			var d net.Dialer
+			s, err := d.DialContext(ctx, scheme, addr)
 			testutil.FatalIfErr(t, err)
 
 			_, err = s.Write([]byte("1\n"))

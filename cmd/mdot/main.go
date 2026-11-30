@@ -163,8 +163,8 @@ func main() {
 	}
 
 	http.HandleFunc("/",
-		func(w http.ResponseWriter, _ *http.Request) {
-			dot := exec.Command("dot", "-Tsvg")
+		func(w http.ResponseWriter, r *http.Request) {
+			dot := exec.CommandContext(r.Context(), "dot", "-Tsvg")
 			in, err := dot.StdinPipe()
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)

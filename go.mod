@@ -17,6 +17,7 @@ require (
 	github.com/prometheus/common v0.74.0
 	github.com/sanposhiho/wastedassign/v2 v2.1.0
 	github.com/sivchari/tenv v1.12.1
+	github.com/sonatard/noctx v0.5.1
 	github.com/timakin/bodyclose v0.0.0-20261107224203-8bb60b19bea4
 	go.opencensus.io v0.24.0
 	go.opentelemetry.io/otel v1.47.0

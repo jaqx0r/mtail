@@ -257,7 +257,8 @@ func (e *Exporter) writeSocketMetrics(c io.Writer, f formatter, exportTotal *exp
 func (e *Exporter) PushMetrics() {
 	for _, target := range e.pushTargets {
 		glog.V(2).Infof("pushing to %s", target.addr)
-		conn, err := net.DialTimeout(target.net, target.addr, *writeDeadline)
+		d := net.Dialer{Timeout: *writeDeadline}
+		conn, err := d.DialContext(e.ctx, target.net, target.addr)
 		if err != nil {
 			glog.Infof("pusher dial error: %s", err)
 			continue
