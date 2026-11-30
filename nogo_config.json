@@ -1,0 +1,7 @@
+{
+  "wastedassign": {
+    "exclude_files": {
+      "internal/runtime/compiler/parser/parser\\.y": "goyacc generated error"
+    }
+  }
+}

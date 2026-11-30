@@ -35,6 +35,7 @@ use_repo(
     "com_github_pkg_errors",
     "com_github_prometheus_client_golang",
     "com_github_prometheus_common",
+    "com_github_sanposhiho_wastedassign_v2",
     "com_github_sivchari_tenv",
     "com_github_timakin_bodyclose",
     "io_opencensus_go",

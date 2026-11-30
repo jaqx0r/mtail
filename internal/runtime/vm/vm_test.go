@@ -979,10 +979,9 @@ func TestProcessLogLineDoesNotPinLargeCaptureGroup(t *testing.T) {
 	}
 	stored := lv.Labels[0]
 
-	// Drop all references to the large backing array.  If strings.Clone was not
+	// Run GC after the last reference to large.  If strings.Clone was not
 	// used, the stored key still pins the original backing array via the shared
 	// data pointer.
-	large = ""
 	runtime.GC()
 
 	// If the stored key shares the original backing array, its data pointer

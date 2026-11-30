@@ -40,6 +40,7 @@ gazelle(name = "gazelle")
 #   - wsl: wsl doesn't explain any of its recommendations
 nogo(
     name = "nogo",
+    config = ":nogo_config.json",
     visibility = ["//visibility:public"],
     deps = [
         dep
@@ -49,9 +50,9 @@ nogo(
         "@com_github_charithe_durationcheck//:durationcheck",
         "@com_github_gostaticanalysis_nilerr//:nilerr",
         "@com_github_moricho_tparallel//:tparallel",
-        # TODO: enable once findings are fixed:
-        # "@com_github_sanposhiho_wastedassign_v2//:wastedassign",
+        "@com_github_sanposhiho_wastedassign_v2//:wastedassign",
         "@com_github_sivchari_tenv//:tenv",
+        # TODO: enable once findings are fixed:
         # "@com_github_sonatard_noctx//:noctx",
         "@com_github_timakin_bodyclose//passes/bodyclose",
         "@org_golang_x_tools//go/analysis/passes/gofix",
