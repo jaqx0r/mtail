@@ -72,9 +72,9 @@ func (fs *fileStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 		// EOF immediately to start tailing.
 		if _, err := fd.Seek(0, io.SeekEnd); err != nil {
 			logErrors.Add(fs.sourcename, 1)
-			if err := fd.Close(); err != nil {
+			if cerr := fd.Close(); cerr != nil {
 				logErrors.Add(fs.sourcename, 1)
-				glog.Infof("stream(%s): closing file: %v", fs.sourcename, err)
+				glog.Infof("stream(%s): closing file: %v", fs.sourcename, cerr)
 			}
 			return err
 		}
@@ -161,8 +161,8 @@ func (fs *fileStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 				if !os.SameFile(fi, newfi) {
 					glog.V(2).Infof("stream(%s): adding a new file routine", fs.sourcename)
 					// Stream from start always true on a stream reopen
-					if err := fs.stream(ctx, wg, waker, newfi, oneShot, true); err != nil {
-						glog.Info("stream(%s): new stream: %v", fs.sourcename, err)
+					if nerr := fs.stream(ctx, wg, waker, newfi, oneShot, true); nerr != nil {
+						glog.Info("stream(%s): new stream: %v", fs.sourcename, nerr)
 						close(fs.lines)
 					}
 					// We're at EOF so there's nothing left to read here.

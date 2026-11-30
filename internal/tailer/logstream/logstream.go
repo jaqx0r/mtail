@@ -89,15 +89,16 @@ func New(ctx context.Context, wg *sync.WaitGroup, waker waker.Waker, pathname st
 			path += "#" + u.RawFragment
 		}
 	}
+	var fi os.FileInfo
 	if IsStdinPattern(path) {
-		fi, err := os.Stdin.Stat()
+		fi, err = os.Stdin.Stat()
 		if err != nil {
 			logErrors.Add(path, 1)
 			return nil, err
 		}
 		return newFifoStream(ctx, wg, waker, path, fi)
 	}
-	fi, err := os.Stat(path)
+	fi, err = os.Stat(path)
 	if err != nil {
 		logErrors.Add(path, 1)
 		return nil, err

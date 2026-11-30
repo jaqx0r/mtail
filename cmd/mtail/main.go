@@ -105,9 +105,9 @@ var (
 
 func main() {
 	buildInfo := mtail.BuildInfo{
-		Branch:   Branch,
-		Version:  Version,
-		Revision: Revision,
+		Branch:     Branch,
+		Version:    Version,
+		Revision:   Revision,
 		EmbedLabel: EmbedLabel,
 	}
 
@@ -267,8 +267,7 @@ func main() {
 			e.Stop()
 			os.Exit(0) //nolint:gocritic // false positive
 		case "json":
-			err = store.WriteMetrics(os.Stdout)
-			if err != nil {
+			if err := store.WriteMetrics(os.Stdout); err != nil {
 				glog.Error(err)
 				os.Exit(1) //nolint:gocritic // false positive
 			}

@@ -918,7 +918,6 @@ func (v *VM) execute(t *thread, i code.Instr) {
 
 	case code.S2i:
 		base := 10
-		var err error
 		if i.Operand != nil {
 			// strtol is emitted with an arglen, int is not
 			val, err := t.PopInt()

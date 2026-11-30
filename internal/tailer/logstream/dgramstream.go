@@ -58,6 +58,9 @@ func (ds *dgramStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wak
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		defer cancel()
 		defer func() {
 			glog.V(2).Infof("stream(%s): read total %d bytes", ds.sourcename, total)
 			glog.V(2).Infof("stream(%s): closing connection", ds.sourcename)
@@ -71,8 +74,6 @@ func (ds *dgramStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wak
 			close(ds.lines)
 			ds.cancel()
 		}()
-		ctx, cancel := context.WithCancel(ctx)
-		defer cancel()
 		SetReadDeadlineOnDone(ctx, c)
 
 		for {
