@@ -1,13 +1,71 @@
 load("@gazelle//:def.bzl", "gazelle")
-load("@rules_go//go:def.bzl", "nogo")
+load("@rules_go//go:def.bzl", "TOOLS_NOGO", "nogo")
 
 # gazelle:prefix github.com/jaqx0r/mtail
 gazelle(name = "gazelle")
 
+# Disabled linters / passes (ported from .golangci.yml):
+# A general rule is if the lint author can't be bothered supplying automated
+# fixes for obvious lint warnings, I'm not bothered using their tool.
+#   - composites: `gofix` should fix this if it really cared (same as exhaustruct below)
+#   - fieldalignment
+#   - cyclop: boo cyclomatic complexity
+#   - dupl: exclude test code
+#   - depguard
+#   - errcheck: handled by gosec, lots of false posi
+#   - exhaustive: this false-positives for switches with a default
+#   - exhaustruct: above, renamed
+#   - forbidigo: exclude non prod tools
+#   - forcetypeassert: too many at the moment
+#   - funlen: My tests will be as long as they need to be thanks
+#   - gci
+#   - gochecknoglobals: Flags are fine, as are test tables.
+#   - gochecknoinits: How dare you tell me not to use inits.
+#   - gocognit: boo cyclomatic complexity
+#   - gocyclo: boo cyclomatic complexity
+#   - godox: TODOs are fine
+#   - gosec: run independently
+#   - lll: go says long lines are ok, and this is trivially automatable
+#   - musttag: don't agree with the premise
+#   - nakedret: weird thing to report on
+#   - nestif: cognitive complexity
+#   - nlreturn: Not a fan of this one, looks messy
+#   - nolintlint: broken on gocritic
+#   - paralleltest: i had a good reason for this
+#   - perfsprint
+#   - testpackage: need to test internal methods
+#   - unparam: too noisy
+#   - whitespace: broken by goyacc
+#   - wrapcheck: not sure this is necessary
+#   - wsl: wsl doesn't explain any of its recommendations
 nogo(
     name = "nogo",
-    vet = True,
     visibility = ["//visibility:public"],
+    deps = [
+        dep
+        for dep in TOOLS_NOGO
+        if not dep.endswith("/composite:go_default_library")
+    ] + [
+        "@com_github_charithe_durationcheck//:durationcheck",
+        "@com_github_gostaticanalysis_nilerr//:nilerr",
+        "@com_github_moricho_tparallel//:tparallel",
+        # TODO: enable once findings are fixed:
+        # "@com_github_sanposhiho_wastedassign_v2//:wastedassign",
+        "@com_github_sivchari_tenv//:tenv",
+        # "@com_github_sonatard_noctx//:noctx",
+        "@com_github_timakin_bodyclose//passes/bodyclose",
+        "@org_golang_x_tools//go/analysis/passes/gofix",
+        "@org_golang_x_tools//go/analysis/passes/hostport",
+        "@org_golang_x_tools//go/analysis/passes/httpmux",
+        "@org_golang_x_tools//go/analysis/passes/inline",
+        "@org_golang_x_tools//go/analysis/passes/reflectvaluecompare",
+        # "@org_golang_x_tools//go/analysis/passes/scannererr",
+        # "@org_golang_x_tools//go/analysis/passes/shadow",
+        "@org_golang_x_tools//go/analysis/passes/stdversion",
+        "@org_golang_x_tools//go/analysis/passes/unusedwrite",
+        "@org_golang_x_tools//go/analysis/passes/usesgenerics",
+        "@org_golang_x_tools//go/analysis/passes/waitgroup",
+    ],
 )
 
 filegroup(
