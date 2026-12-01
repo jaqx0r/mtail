@@ -12,6 +12,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/jaqx0r/mtail/internal/ipset"
 	"github.com/jaqx0r/mtail/internal/logline"
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/metrics/datum"
@@ -1042,5 +1043,35 @@ func TestTextMetricLengthBound(t *testing.T) {
 	datum.SetString(d, longStr, time.Now())
 	if got := datum.GetString(d); len(got) != 256 {
 		t.Errorf("Expected string datum to be truncated to 256 bytes, got %d bytes", len(got))
+	}
+}
+
+func TestIPMatchInstr(t *testing.T) {
+	set, err := ipset.Parse("10.0.0.0/8, 2001:db8::/32")
+	testutil.FatalIfErr(t, err)
+	tests := []struct {
+		name  string
+		input interface{}
+		want  bool
+	}{
+		{"ipv4 in set", "10.1.2.3", true},
+		{"ipv4 not in set", "11.1.2.3", false},
+		{"ipv6 in set", "2001:db8::1", true},
+		{"ipv4-mapped ipv6 in set", "::ffff:10.0.0.1", true},
+		{"not an address", "foo", false},
+		{"int", 10, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			i := code.Instr{Opcode: code.IPMatch, Operand: 0, SourceLine: 0}
+			v := makeVM(i, nil)
+			v.ipsets = []*ipset.Set{set}
+			v.t.Push(tc.input)
+			v.execute(v.t, i)
+			if v.terminate {
+				t.Fatalf("Execution failed: %s", v.RuntimeErrorString())
+			}
+			testutil.ExpectNoDiff(t, []interface{}{tc.want}, v.t.stack)
+		})
 	}
 }

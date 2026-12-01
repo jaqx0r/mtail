@@ -47,6 +47,7 @@ var builtins = []string{
 	"float",
 	"getfilename",
 	"int",
+	"ipmatch",
 	"len",
 	"settime",
 	"string",

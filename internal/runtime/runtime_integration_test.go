@@ -1361,6 +1361,57 @@ begin {
 			},
 		},
 	},
+	{
+		name: "ipmatch",
+		prog: `counter internal
+counter external
+
+/client=(?P<ip>\S+)/ {
+  ipmatch($ip, "10.0.0.0/8, 192.168.1.15, 2001:db8::/32") {
+    internal++
+  } else {
+    external++
+  }
+}
+`,
+		log: `client=10.1.2.3
+client=192.168.1.15
+client=192.168.1.16
+client=2001:db8::1
+client=2001:db9::1
+client=::ffff:10.0.0.1
+client=not-an-ip
+client=192.168.1.15/24
+client=192.168.1.14/24
+`,
+		errs: 0,
+		metrics: metrics.MetricSlice{
+			{
+				Name:    "internal",
+				Program: "ipmatch",
+				Kind:    metrics.Counter,
+				Type:    metrics.Int,
+				Keys:    []string{},
+				LabelValues: []*metrics.LabelValue{
+					{
+						Value: &datum.Int{Value: 5},
+					},
+				},
+			},
+			{
+				Name:    "external",
+				Program: "ipmatch",
+				Kind:    metrics.Counter,
+				Type:    metrics.Int,
+				Keys:    []string{},
+				LabelValues: []*metrics.LabelValue{
+					{
+						Value: &datum.Int{Value: 4},
+					},
+				},
+			},
+		},
+	},
 }
 
 func TestRuntimeEndToEnd(t *testing.T) {

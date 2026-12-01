@@ -116,7 +116,7 @@ var lexerTests = []lexerTest{
 	},
 	{
 		"builtins",
-		"strptime\ntimestamp\ntolower\nlen\nstrtol\nsettime\ngetfilename\nint\nbool\nfloat\nstring\nsubst\n",
+		"strptime\ntimestamp\ntolower\nlen\nstrtol\nsettime\ngetfilename\nint\nbool\nfloat\nstring\nsubst\nipmatch\n",
 		[]Token{
 			{BUILTIN, "strptime", position.Position{"builtins", 0, 0, 7}},
 			{NL, "\n", position.Position{"builtins", 1, 8, -1}},
@@ -142,7 +142,9 @@ var lexerTests = []lexerTest{
 			{NL, "\n", position.Position{"builtins", 11, 6, -1}},
 			{BUILTIN, "subst", position.Position{"builtins", 11, 0, 4}},
 			{NL, "\n", position.Position{"builtins", 12, 5, -1}},
-			{EOF, "", position.Position{"builtins", 12, 0, 0}},
+			{BUILTIN, "ipmatch", position.Position{"builtins", 12, 0, 6}},
+			{NL, "\n", position.Position{"builtins", 13, 7, -1}},
+			{EOF, "", position.Position{"builtins", 13, 0, 0}},
 		},
 	},
 	{"numbers", "1 23 3.14 1.61.1 -1 -1.0 1h 0d 3d -1.5h 15m 24h0m0s 1e3 1e-3 .11 123.456e7", []Token{

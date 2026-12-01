@@ -277,6 +277,7 @@ var Builtins = map[string]Type{
 	"tolower":     Function(String, String),
 	"getfilename": Function(String),
 	"subst":       Function(Pattern, String, String, String),
+	"ipmatch":     Function(String, String, Bool),
 	"log_filter":  Function(String, LogFilter),
 }
 

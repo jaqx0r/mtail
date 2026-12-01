@@ -81,6 +81,9 @@ const (
 	// Capture group queries.
 	Defined // Check if a capture group is defined.
 
+	// IP address queries.
+	IPMatch // Pop an address string, push whether it is in the IP set at operand.
+
 	lastOpcode
 )
 
@@ -144,6 +147,7 @@ var opNames = map[Opcode]string{
 	Subst:       "subst",
 	Rsubst:      "rsubst",
 	Defined:     "defined",
+	IPMatch:     "ipmatch",
 }
 
 func (o Opcode) String() string {
