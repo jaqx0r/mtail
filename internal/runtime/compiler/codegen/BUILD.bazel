@@ -6,7 +6,6 @@ go_library(
     importpath = "github.com/jaqx0r/mtail/internal/runtime/compiler/codegen",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/ipset",
         "//internal/metrics",
         "//internal/metrics/datum",
         "//internal/runtime/code",
@@ -16,6 +15,7 @@ go_library(
         "//internal/runtime/compiler/position",
         "//internal/runtime/compiler/symbol",
         "//internal/runtime/compiler/types",
+        "//internal/runtime/ipset",
         "@com_github_golang_glog//:glog",
     ],
 )

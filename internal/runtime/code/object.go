@@ -6,8 +6,8 @@ package code
 import (
 	"regexp"
 
-	"github.com/jaqx0r/mtail/internal/ipset"
 	"github.com/jaqx0r/mtail/internal/metrics"
+	"github.com/jaqx0r/mtail/internal/runtime/ipset"
 )
 
 // Object is the data and bytecode resulting from compiled program source.

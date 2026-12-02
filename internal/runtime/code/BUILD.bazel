@@ -10,8 +10,8 @@ go_library(
     importpath = "github.com/jaqx0r/mtail/internal/runtime/code",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/ipset",
         "//internal/metrics",
+        "//internal/runtime/ipset",
     ],
 )
 

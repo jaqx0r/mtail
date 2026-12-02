@@ -3,7 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "ipset",
     srcs = ["ipset.go"],
-    importpath = "github.com/jaqx0r/mtail/internal/ipset",
+    importpath = "github.com/jaqx0r/mtail/internal/runtime/ipset",
     visibility = ["//:__subpackages__"],
 )
 
