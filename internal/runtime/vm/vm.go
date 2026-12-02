@@ -100,7 +100,7 @@ type VM struct {
 
 	re      []*regexp.Regexp  // Regular expression constants
 	str     []string          // String constants
-	ipsets  []*ipset.Set      // IP address set constants
+	ipsets  []*ipset.IPSet    // IP address set constants
 	Metrics []*metrics.Metric // Metrics accessible to this program.
 
 	timeMemos timeParseCache // memo of time string parse results

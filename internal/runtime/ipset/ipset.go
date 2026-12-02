@@ -114,18 +114,18 @@ func merge[K any](spans []span[K], compare func(a, b K) int, succ func(K) (K, bo
 	return slices.Clip(lo), slices.Clip(hi)
 }
 
-// Set is an immutable set of IP addresses.  The zero value is an empty set.
-// A Set is safe for concurrent use.
-type Set struct {
+// IPSet is an immutable set of IP addresses.  The zero value is an empty set.
+// An IPSet is safe for concurrent use.
+type IPSet struct {
 	lo4, hi4 []uint32 // Disjoint IPv4 ranges, sorted ascending.
 	lo6, hi6 []u128   // Disjoint IPv6 ranges, sorted ascending.
 }
 
-// Parse builds a Set from a list of IP addresses and networks in CIDR
+// Parse builds an IPSet from a list of IP addresses and networks in CIDR
 // notation, separated by commas and/or whitespace, for example
 // "10.0.0.0/8, 192.168.1.15, 2001:db8::/32".  Host bits in a network are
 // ignored, so "10.1.2.3/8" means 10.0.0.0/8.
-func Parse(list string) (*Set, error) {
+func Parse(list string) (*IPSet, error) {
 	items := strings.FieldsFunc(list, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
 	if len(items) == 0 {
 		return nil, errors.New("empty list of IP addresses")
@@ -152,7 +152,7 @@ func Parse(list string) (*Set, error) {
 		}
 		spans6 = append(spans6, span[u128]{lo, u128{lo.hi | host.hi, lo.lo | host.lo}})
 	}
-	s := &Set{}
+	s := &IPSet{}
 	s.lo4, s.hi4 = merge(spans4, compare32, succ32)
 	s.lo6, s.hi6 = merge(spans6, compare128, succ128)
 	return s, nil
@@ -186,7 +186,7 @@ func parseItem(item string) (netip.Prefix, error) {
 
 // Contains reports whether addr is in the set.  IPv4-mapped IPv6 addresses
 // are tested as IPv4, and any IPv6 zone is ignored.
-func (s *Set) Contains(addr netip.Addr) bool {
+func (s *IPSet) Contains(addr netip.Addr) bool {
 	addr = addr.Unmap()
 	switch {
 	case addr.Is4():
@@ -202,7 +202,7 @@ func (s *Set) Contains(addr netip.Addr) bool {
 // tested, and the prefix length is ignored once it has been checked to be
 // valid.  It returns false if str is not a valid IP address or prefix.
 // Dotted-quad IPv4 addresses take a fast path that skips netip.ParseAddr.
-func (s *Set) ContainsString(str string) bool {
+func (s *IPSet) ContainsString(str string) bool {
 	if k, ok := parseIPv4(str); ok {
 		return s.contains4(k)
 	}
@@ -214,7 +214,7 @@ func (s *Set) ContainsString(str string) bool {
 	return err == nil && s.Contains(addr)
 }
 
-func (s *Set) contains4(k uint32) bool {
+func (s *IPSet) contains4(k uint32) bool {
 	// Find the first range starting after k; the range before it is the
 	// only one that can contain k.
 	i, j := 0, len(s.lo4)
@@ -229,7 +229,7 @@ func (s *Set) contains4(k uint32) bool {
 	return i > 0 && k <= s.hi4[i-1]
 }
 
-func (s *Set) contains6(k u128) bool {
+func (s *IPSet) contains6(k u128) bool {
 	i, j := 0, len(s.lo6)
 	for i < j {
 		h := int(uint(i+j) >> 1)
@@ -243,7 +243,7 @@ func (s *Set) contains6(k u128) bool {
 }
 
 // String returns the merged ranges of the set, for debugging.
-func (s *Set) String() string {
+func (s *IPSet) String() string {
 	var parts []string
 	for i := range s.lo4 {
 		parts = append(parts, formatRange(addr4(s.lo4[i]), addr4(s.hi4[i])))

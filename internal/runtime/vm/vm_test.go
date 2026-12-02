@@ -1065,7 +1065,7 @@ func TestIPMatchInstr(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			i := code.Instr{Opcode: code.IPMatch, Operand: 0, SourceLine: 0}
 			v := makeVM(i, nil)
-			v.ipsets = []*ipset.Set{set}
+			v.ipsets = []*ipset.IPSet{set}
 			v.t.Push(tc.input)
 			v.execute(v.t, i)
 			if v.terminate {

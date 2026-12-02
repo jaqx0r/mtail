@@ -134,7 +134,7 @@ func TestContainsString(t *testing.T) {
 }
 
 func TestEmptySet(t *testing.T) {
-	var s Set
+	var s IPSet
 	for _, tc := range []struct {
 		name string
 		got  func() bool
