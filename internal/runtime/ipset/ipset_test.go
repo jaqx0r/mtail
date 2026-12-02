@@ -4,6 +4,7 @@
 package ipset
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"net/netip"
 	"strings"
@@ -263,26 +264,106 @@ func TestParseIPv4MatchesNetip(t *testing.T) {
 	}
 }
 
-func BenchmarkContainsString(b *testing.B) {
-	for _, tc := range []struct {
-		name string
-		v6   bool
-	}{{"ipv4", false}, {"ipv6", true}} {
-		r := rand.New(rand.NewPCG(1, 1))
-		ps := randomPrefixes(r, 100000, tc.v6)
-		strs := make([]string, len(ps))
-		for i, p := range ps {
-			strs[i] = p.String()
+// benchFixture is a set of random prefixes and addresses to look up in it.
+type benchFixture struct {
+	name   string
+	set    *IPSet
+	addrs  []netip.Addr
+	probes []string // addrs as text
+}
+
+// benchAddr returns a uniformly random IPv4 address, or a random IPv6 global
+// unicast address in 2000::/3.
+func benchAddr(r *rand.Rand, v6 bool) netip.Addr {
+	if !v6 {
+		return addr4(r.Uint32())
+	}
+	var b [16]byte
+	for i := range b {
+		b[i] = byte(r.Uint32())
+	}
+	b[0] = 0x20 | b[0]&0x1f
+	return netip.AddrFrom16(b)
+}
+
+// benchPrefixes returns n random prefixes spread over the address space,
+// shaped like a block list: half single hosts, 30% /24 (IPv4) or /64 (IPv6)
+// networks, and the rest larger networks.  Unlike randomPrefixes, they rarely
+// overlap, so the set has about n ranges.
+func benchPrefixes(r *rand.Rand, n int, v6 bool) []netip.Prefix {
+	ps := make([]netip.Prefix, n)
+	for i := range ps {
+		a := benchAddr(r, v6)
+		bits := a.BitLen()
+		switch k := r.IntN(10); {
+		case k >= 8 && v6:
+			bits = 32 + r.IntN(16)
+		case k >= 8:
+			bits = 16 + r.IntN(8)
+		case k >= 5 && v6:
+			bits = 64
+		case k >= 5:
+			bits = 24
 		}
-		s, err := Parse(strings.Join(strs, ","))
-		testutil.FatalIfErr(b, err)
-		probes := make([]string, 1<<12)
-		for i := range probes {
-			probes[i] = randomAddrIn(r, ps[r.IntN(len(ps))]).String()
+		ps[i] = netip.PrefixFrom(a, bits).Masked()
+	}
+	return ps
+}
+
+// benchFixtures returns sets of 100, 10k and 100k random IPv4 and IPv6
+// prefixes.  Half of the probe addresses are in the set, and the rest are
+// uniformly random, so almost all outside it.
+func benchFixtures(b *testing.B) []benchFixture {
+	b.Helper()
+	var fs []benchFixture
+	for _, v6 := range []bool{false, true} {
+		for _, n := range []int{100, 10_000, 100_000} {
+			r := rand.New(rand.NewPCG(1, uint64(n)))
+			ps := benchPrefixes(r, n, v6)
+			strs := make([]string, len(ps))
+			for i, p := range ps {
+				strs[i] = p.String()
+			}
+			s, err := Parse(strings.Join(strs, ","))
+			testutil.FatalIfErr(b, err)
+			f := benchFixture{set: s, addrs: make([]netip.Addr, 1<<12), probes: make([]string, 1<<12)}
+			f.name = fmt.Sprintf("ipv4/n=%d", n)
+			if v6 {
+				f.name = fmt.Sprintf("ipv6/n=%d", n)
+			}
+			for i := range f.addrs {
+				a := randomAddrIn(r, ps[r.IntN(len(ps))])
+				if i%2 == 1 {
+					a = benchAddr(r, v6)
+				}
+				f.addrs[i], f.probes[i] = a, a.String()
+			}
+			fs = append(fs, f)
 		}
-		b.Run(tc.name, func(b *testing.B) {
+	}
+	return fs
+}
+
+var benchSink bool
+
+// BenchmarkContains measures the search alone, on parsed addresses.
+func BenchmarkContains(b *testing.B) {
+	for _, f := range benchFixtures(b) {
+		b.Run(f.name, func(b *testing.B) {
 			for i := 0; i < b.N; i++ {
-				s.ContainsString(probes[i&(len(probes)-1)])
+				benchSink = f.set.Contains(f.addrs[i&(len(f.addrs)-1)])
+			}
+		})
+	}
+}
+
+// BenchmarkContainsString measures parsing and search together, as done by
+// ipmatch().
+func BenchmarkContainsString(b *testing.B) {
+	for _, f := range benchFixtures(b) {
+		b.Run(f.name, func(b *testing.B) {
+			for i := 0; i < b.N; i++ {
+				benchSink = f.set.ContainsString(f.probes[i&(len(f.probes)-1)])
 			}
 		})
 	}
