@@ -9,7 +9,10 @@ go_library(
     ],
     importpath = "github.com/jaqx0r/mtail/internal/runtime/code",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/metrics"],
+    deps = [
+        "//internal/metrics",
+        "//internal/runtime/ipset",
+    ],
 )
 
 go_test(

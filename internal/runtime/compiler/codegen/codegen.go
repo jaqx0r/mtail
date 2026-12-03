@@ -19,6 +19,7 @@ import (
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/position"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/symbol"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/types"
+	"github.com/jaqx0r/mtail/internal/runtime/ipset"
 )
 
 // codegen represents a code generator.
@@ -367,6 +368,29 @@ func (c *codegen) VisitBefore(node ast.Node) (ast.Visitor, ast.Node) {
 			rn := capref.Symbol.Binding.(*ast.PatternExpr)
 			c.emit(n, code.Push, rn.Index)
 			c.emit(n, code.Defined, capref.Symbol.Addr)
+			return nil, n
+		}
+		if n.Name == "ipmatch" {
+			// Don't walk children: the address list is not pushed onto
+			// the stack, it is built into an IP set constant instead.
+			args := n.Args.(*ast.ExprList).Children
+			if len(args) != 2 {
+				c.errorf(n.Pos(), "ipmatch expects 2 arguments, got %d", len(args))
+				return nil, n
+			}
+			list, ok := args[1].(*ast.StringLit)
+			if !ok {
+				c.errorf(n.Pos(), "ipmatch expects a string literal list")
+				return nil, n
+			}
+			set, err := ipset.Parse(list.Text)
+			if err != nil {
+				c.errorf(list.Pos(), "%s", err)
+				return nil, n
+			}
+			args[0] = ast.Walk(c, args[0])
+			c.obj.IPSets = append(c.obj.IPSets, set)
+			c.emit(n, code.IPMatch, len(c.obj.IPSets)-1)
 			return nil, n
 		}
 

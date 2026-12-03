@@ -440,6 +440,42 @@ begin {
 `,
 		[]string{"begin with del in nested scope:4:5-7: Can't use `del' inside a `begin` block."},
 	},
+
+	{
+		"ipmatch non string",
+		`ipmatch(2, "10.0.0.1")
+`,
+		[]string{"ipmatch non string:1:9: Expecting a String for argument 1 of ipmatch(), not Int."},
+	},
+
+	{
+		"ipmatch list not literal",
+		`text l
+ipmatch("10.0.0.1", l)
+`,
+		[]string{"ipmatch list not literal:2:21: Expecting a string literal list of IP addresses and networks for argument 2 of ipmatch()."},
+	},
+
+	{
+		"ipmatch invalid list",
+		`ipmatch("10.0.0.1", "10.0.0.0/33, 1.2.3.4")
+`,
+		[]string{`ipmatch invalid list:1:21-42: ipmatch(): invalid IP network "10.0.0.0/33": netip.ParsePrefix("10.0.0.0/33"): prefix length out of range`},
+	},
+
+	{
+		"ipmatch empty list",
+		`ipmatch("10.0.0.1", " ")
+`,
+		[]string{"ipmatch empty list:1:21-23: ipmatch(): empty list of IP addresses"},
+	},
+
+	{
+		"ipmatch missing list",
+		`ipmatch("10.0.0.1")
+`,
+		[]string{"ipmatch missing list:1:1-19: call to `ipmatch': type mismatch; expected String→String→Bool received incomplete type"},
+	},
 }
 
 func TestCheckInvalidPrograms(t *testing.T) {
@@ -760,6 +796,22 @@ counter c
 begin {
   "foo" =~ /o+/ {
     c = 1
+  }
+}
+`},
+	{"ipmatch", `
+counter internal
+/client=(?P<ip>\S+)/ {
+  ipmatch($ip, "10.0.0.0/8, 192.168.1.15, 2001:db8::/32") {
+    internal++
+  }
+}
+`},
+	{"ipmatch with dotted quad capture", `
+counter internal
+/client=(?P<ip>\d+\.\d+\.\d+\.\d+)/ {
+  ipmatch($ip, "10.0.0.0/8") && $ip != "10.0.0.1" {
+    internal++
   }
 }
 `},

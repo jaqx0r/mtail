@@ -1,0 +1,16 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "ipset",
+    srcs = ["ipset.go"],
+    importpath = "github.com/jaqx0r/mtail/internal/runtime/ipset",
+    visibility = ["//:__subpackages__"],
+)
+
+go_test(
+    name = "ipset_test",
+    size = "small",
+    srcs = ["ipset_test.go"],
+    embed = [":ipset"],
+    deps = ["//internal/testutil"],
+)

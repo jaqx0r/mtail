@@ -24,6 +24,7 @@ import (
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/metrics/datum"
 	"github.com/jaqx0r/mtail/internal/runtime/code"
+	"github.com/jaqx0r/mtail/internal/runtime/ipset"
 	"github.com/pkg/errors"
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -99,6 +100,7 @@ type VM struct {
 
 	re      []*regexp.Regexp  // Regular expression constants
 	str     []string          // String constants
+	ipsets  []*ipset.IPSet    // IP address set constants
 	Metrics []*metrics.Metric // Metrics accessible to this program.
 
 	timeMemos timeParseCache // memo of time string parse results
@@ -916,6 +918,16 @@ func (v *VM) execute(t *thread, i code.Instr) {
 			t.Push(false)
 		}
 
+	case code.IPMatch:
+		// Test the address string at the top of the stack against the IP
+		// set at operand.  Strings that are not IP addresses don't match.
+		addr, err := t.PopString()
+		if err != nil {
+			v.errorf("%+v", err)
+			return
+		}
+		t.Push(v.ipsets[i.Operand.(int)].ContainsString(addr))
+
 	case code.S2i:
 		base := 10
 		if i.Operand != nil {
@@ -1094,6 +1106,7 @@ func New(name string, obj *code.Object, syslogUseCurrentYear bool, loc *time.Loc
 		name:                 name,
 		re:                   obj.Regexps,
 		str:                  obj.Strings,
+		ipsets:               obj.IPSets,
 		Metrics:              obj.Metrics,
 		prog:                 obj.Program,
 		initProg:             obj.InitProgram,
@@ -1171,6 +1184,12 @@ func (v *VM) DumpByteCode() string {
 	fmt.Fprintln(b, "Strings")
 	for i, str := range v.str {
 		fmt.Fprintf(b, " %8d \"%s\"\n", i, str)
+	}
+	if len(v.ipsets) > 0 {
+		fmt.Fprintln(b, "IPSets")
+		for i, set := range v.ipsets {
+			fmt.Fprintf(b, " %8d [%s]\n", i, set)
+		}
 	}
 	w := new(tabwriter.Writer)
 	w.Init(b, 0, 0, 1, ' ', tabwriter.AlignRight)

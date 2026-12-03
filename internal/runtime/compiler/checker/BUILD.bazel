@@ -12,6 +12,7 @@ go_library(
         "//internal/runtime/compiler/parser",
         "//internal/runtime/compiler/symbol",
         "//internal/runtime/compiler/types",
+        "//internal/runtime/ipset",
         "@com_github_golang_glog//:glog",
     ],
 )

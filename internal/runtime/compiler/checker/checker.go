@@ -16,6 +16,7 @@ import (
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/parser"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/symbol"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/types"
+	"github.com/jaqx0r/mtail/internal/runtime/ipset"
 )
 
 const (
@@ -903,6 +904,27 @@ func (c *checker) VisitAfter(node ast.Node) ast.Node {
 		case "tolower":
 			if !types.Equals(gotType.Args[0], types.String) {
 				c.errors.Add(n.Args.(*ast.ExprList).Children[0].Pos(), fmt.Sprintf("Expecting a String for argument 1 of tolower(), not %v.", gotType.Args[0]))
+				n.SetType(types.Error)
+				return n
+			}
+
+		case "ipmatch":
+			args := n.Args.(*ast.ExprList).Children
+			if !types.Equals(gotType.Args[0], types.String) {
+				c.errors.Add(args[0].Pos(), fmt.Sprintf("Expecting a String for argument 1 of ipmatch(), not %v.", gotType.Args[0]))
+				n.SetType(types.Error)
+				return n
+			}
+			// The address list is built into a lookup structure at
+			// compile time, so it must be a literal.
+			list, ok := args[1].(*ast.StringLit)
+			if !ok {
+				c.errors.Add(args[1].Pos(), "Expecting a string literal list of IP addresses and networks for argument 2 of ipmatch().")
+				n.SetType(types.Error)
+				return n
+			}
+			if _, err := ipset.Parse(list.Text); err != nil {
+				c.errors.Add(list.Pos(), fmt.Sprintf("ipmatch(): %s", err))
 				n.SetType(types.Error)
 				return n
 			}

@@ -496,6 +496,36 @@ program state.
     `subst(/old/, "new", $val)`
 
     Note the different quote characters in the first argument.
+*   `ipmatch(addr, list)`, a function of two string arguments, which returns
+    true if `addr` is an IPv4 or IPv6 address contained in `list`.  `list`
+    must be a string literal of IP addresses and networks in CIDR notation,
+    separated by commas or whitespace.
+
+    ```
+    counter internal_requests
+    counter external_requests
+
+    /client=(?P<ip>\S+)/ {
+      ipmatch($ip, "10.0.0.0/8, 192.168.1.15, 2001:db8::/32") {
+        internal_requests++
+      } else {
+        external_requests++
+      }
+    }
+    ```
+
+    The list is checked and built into a sorted table of address ranges when
+    the program is loaded, so an invalid entry is a compile error, and the
+    cost of a lookup grows only logarithmically with the length of the list.
+    Host bits in a network in the list are ignored, so the list entry
+    `10.1.2.3/8` is the same as `10.0.0.0/8`.
+
+    `addr` must be exactly an address, optionally followed by a prefix
+    length: `10.1.2.3/8` is tested as the address `10.1.2.3`, not as the
+    network `10.0.0.0/8`.  Values that are not valid IP addresses, including
+    ones with surrounding whitespace, brackets, a port or an invalid prefix
+    length, never match.  IPv4-mapped IPv6 addresses such as
+    `::ffff:10.0.0.1` are treated as IPv4, and IPv6 zones are ignored.
 
 There are type coercion functions, useful for overriding the type inference made
 by the compiler if it chooses badly. (If the choice is egregious, please file a

@@ -20,11 +20,11 @@ import (
 var codegenTestDebug = flag.Bool("codegen_test_debug", false, "Log ASTs and debugging information ")
 
 var testCodeGenPrograms = []struct {
-	name         string
-	source       string
-	prog         []code.Instr // expected bytecode
-	initProg     []code.Instr // expected init bytecode
-	expectedLogs []string
+	name          string
+	source        string
+	prog          []code.Instr // expected bytecode
+	initProg      []code.Instr // expected init bytecode
+	expectedLogs  []string
 	maxDimensions int
 }{
 	// Composite literals require too many explicit conversions.
@@ -1285,6 +1285,32 @@ A && 1 {
 		nil,
 		0,
 	},
+	{"ipmatch", `
+counter internal
+/client=(?P<ip>\S+)/ {
+  ipmatch($ip, "10.0.0.0/8") {
+    internal++
+  }
+}
+`, []code.Instr{
+		{code.Match, 0, 2},
+		{code.Jnm, 13, 2},
+		{code.Setmatched, false, 2},
+		{code.Push, 0, 3},
+		{code.Capref, 1, 3},
+		{code.IPMatch, 0, 3},
+		{code.Jnm, 12, 3},
+		{code.Setmatched, false, 3},
+		{code.Mload, 0, 4},
+		{code.Dload, 0, 4},
+		{code.Inc, nil, 4},
+		{code.Setmatched, true, 3},
+		{code.Setmatched, true, 2},
+	},
+		nil,
+		nil,
+		0,
+	},
 }
 
 func TestCodeGenFromSource(t *testing.T) {
@@ -1377,5 +1403,50 @@ func TestCodeGenFromAST(t *testing.T) {
 			testutil.FatalIfErr(t, err)
 			testutil.ExpectNoDiff(t, tc.prog, obj.Program, testutil.AllowUnexported(code.Instr{}))
 		})
+	}
+}
+
+func TestCodeGenIPMatchSets(t *testing.T) {
+	source := `
+/client=(?P<ip>\S+)/ {
+  ipmatch($ip, "192.168.1.15, 10.0.0.0/8") {
+  }
+  ipmatch($ip, "2001:db8::/32") {
+  }
+}
+`
+	n, err := parser.Parse("ipmatch sets", strings.NewReader(source))
+	testutil.FatalIfErr(t, err)
+	n, err = checker.Check(n, 0, 0)
+	testutil.FatalIfErr(t, err)
+	obj, err := codegen.CodeGen("ipmatch sets", n)
+	testutil.FatalIfErr(t, err)
+
+	var sets []string
+	for _, s := range obj.IPSets {
+		sets = append(sets, s.String())
+	}
+	if diff := testutil.Diff([]string{
+		"10.0.0.0-10.255.255.255, 192.168.1.15",
+		"2001:db8::-2001:db8:ffff:ffff:ffff:ffff:ffff:ffff",
+	}, sets); diff != "" {
+		t.Log("obj.IPSets")
+		t.Error(diff)
+	}
+
+	// Each call refers to its own set, and the lists are not string constants.
+	var operands []interface{}
+	for _, i := range obj.Program {
+		if i.Opcode == code.IPMatch {
+			operands = append(operands, i.Operand)
+		}
+	}
+	if diff := testutil.Diff([]interface{}{0, 1}, operands); diff != "" {
+		t.Log("IPMatch operands")
+		t.Error(diff)
+	}
+	if diff := testutil.Diff(0, len(obj.Strings)); diff != "" {
+		t.Log("len(obj.Strings)")
+		t.Error(diff)
 	}
 }
