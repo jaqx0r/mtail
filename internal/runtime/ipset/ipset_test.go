@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"net/netip"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -366,5 +367,25 @@ func BenchmarkContainsString(b *testing.B) {
 				benchSink = f.set.ContainsString(f.probes[i&(len(f.probes)-1)])
 			}
 		})
+	}
+}
+
+var benchStringSink string
+
+// BenchmarkRegexpCapture is a reference point for the ipset benchmarks: it
+// extracts the client address from an access log line with a simple regexp,
+// the way the VM matches a pattern and reads a capture group.
+func BenchmarkRegexpCapture(b *testing.B) {
+	re := regexp.MustCompile(`^(\S+) `)
+	r := rand.New(rand.NewPCG(1, 1))
+	lines := make([]string, 1<<12)
+	for i := range lines {
+		lines[i] = addr4(r.Uint32()).String() + ` - - [02/Dec/2026:13:43:59 +0000] "GET /index.html HTTP/1.1" 200 1234`
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		l := lines[i&(len(lines)-1)]
+		m := re.FindStringSubmatchIndex(l)
+		benchStringSink = l[m[2]:m[3]]
 	}
 }
