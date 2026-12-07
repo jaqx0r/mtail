@@ -17,12 +17,12 @@ jobs:
     steps:
     - name: Build Fuzzers
       id: build
-      uses: google/oss-fuzz/infra/cifuzz/actions/build_fuzzers@976dbd655fb22c25c018e12cb3002f6e4de8ad0b # master
+      uses: google/oss-fuzz/infra/cifuzz/actions/build_fuzzers@b4794cffc40b19e9cdef65a0b93e20b7933b4da5 # master
       with:
         oss-fuzz-project-name: 'mtail'
         dry-run: false
     - name: Run Fuzzers
-      uses: google/oss-fuzz/infra/cifuzz/actions/run_fuzzers@976dbd655fb22c25c018e12cb3002f6e4de8ad0b # master
+      uses: google/oss-fuzz/infra/cifuzz/actions/run_fuzzers@b4794cffc40b19e9cdef65a0b93e20b7933b4da5 # master
       with:
         oss-fuzz-project-name: 'mtail'
         dry-run: false
