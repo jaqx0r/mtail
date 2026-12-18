@@ -21,7 +21,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: bencherdev/bencher@946f4fc7d62a280541e423d28709bee97ce34a5c # main
+    - uses: bencherdev/bencher@c6b42f11edb51a77f1df038b1b5a9f0108a03d2b # main
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: ${{ inputs.benchmark_results_artifact }}
