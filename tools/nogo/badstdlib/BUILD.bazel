@@ -1,0 +1,24 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "badstdlib",
+    srcs = ["badstdlib.go"],
+    importpath = "github.com/jaqx0r/mtail/tools/nogo/badstdlib",
+    visibility = ["//:__pkg__"],
+    deps = [
+        "@org_golang_x_tools//go/analysis",
+        "@org_golang_x_tools//go/analysis/passes/inspect",
+        "@org_golang_x_tools//go/ast/inspector",
+    ],
+)
+
+go_test(
+    name = "badstdlib_test",
+    srcs = ["badstdlib_test.go"],
+    deps = [
+        ":badstdlib",
+        "@com_github_google_go_cmp//cmp",
+        "@org_golang_x_tools//go/analysis",
+        "@org_golang_x_tools//go/analysis/passes/inspect",
+    ],
+)

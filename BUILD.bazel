@@ -47,6 +47,7 @@ nogo(
         for dep in TOOLS_NOGO
         if not dep.endswith("/composite:go_default_library")
     ] + [
+        "//tools/nogo/badstdlib",
         "@com_github_charithe_durationcheck//:durationcheck",
         "@com_github_gostaticanalysis_nilerr//:nilerr",
         "@com_github_moricho_tparallel//:tparallel",
