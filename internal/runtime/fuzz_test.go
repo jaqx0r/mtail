@@ -53,13 +53,17 @@ func FuzzE2E(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, data []byte) {
 		// Data contains the program and sample input, separated by SEP.
+		var program, input []byte
 		offset := bytes.Index(data, []byte(SEP))
 		if offset < 0 {
-			// If no SEP, then append one and an empty line of input.
-			offset = len(data)
-			data = append(data, []byte(SEP+"\n")...)
+			// If no SEP, treat all data as the program with an empty line of input.
+			program = data
+			input = []byte("\n")
+		} else {
+			program = data[:offset]
+			input = data[offset+len(SEP):]
 		}
-		t.Logf("data len %d, offset is %d, input starts at %d\n", len(data), offset, offset+len(SEP))
+		t.Logf("data len %d, offset is %d, program len %d, input len %d\n", len(data), offset, len(program), len(input))
 
 		cOpts := []compiler.Option{}
 		if dumpDebug {
@@ -69,7 +73,7 @@ func FuzzE2E(f *testing.F) {
 		if err != nil {
 			t.Error(err)
 		}
-		obj, err := c.Compile("fuzz", bytes.NewReader(data[:offset]))
+		obj, err := c.Compile("fuzz", bytes.NewReader(program))
 		if err != nil {
 			t.Log(err)
 			return
@@ -79,7 +83,7 @@ func FuzzE2E(f *testing.F) {
 			t.Logf("%s\n", v.DumpByteCode())
 		}
 		v.HardCrash = true
-		scanner := bufio.NewScanner(bytes.NewBuffer(data[offset+len(SEP):]))
+		scanner := bufio.NewScanner(bytes.NewReader(input))
 		hash := logline.GetHash("fuzz")
 		for scanner.Scan() {
 			v.ProcessLogLine(context.Background(), logline.New(context.Background(), "fuzz", hash, scanner.Text()))
