@@ -155,7 +155,7 @@ func TestAppendLabelValue(t *testing.T) {
 	if err != nil {
 		t.Errorf("Bad datum %v: %v\n", d1, err)
 	}
-	testutil.ExpectNoDiff(t, d0, d1)
+	testutil.ExpectNoDiff(t, d0, d1, testutil.IgnoreUnexported(datum.BaseDatum{}))
 }
 
 func timeGenerator(rand *rand.Rand) time.Time {
@@ -207,7 +207,7 @@ func TestMetricJSONRoundTrip(t *testing.T) {
 			return false
 		}
 
-		return testutil.ExpectNoDiff(t, m, r, testutil.IgnoreUnexported(sync.RWMutex{}, Metric{}))
+		return testutil.ExpectNoDiff(t, m, r, testutil.IgnoreUnexported(sync.RWMutex{}, Metric{}, LabelValue{}, datum.BaseDatum{}))
 	}
 	if err := quick.Check(f, nil); err != nil {
 		t.Error(err)
@@ -217,7 +217,7 @@ func TestMetricJSONRoundTrip(t *testing.T) {
 func TestTimer(t *testing.T) {
 	m := NewMetric("test", "prog", Timer, Int)
 	n := NewMetric("test", "prog", Timer, Int)
-	testutil.ExpectNoDiff(t, m, n, testutil.IgnoreUnexported(sync.RWMutex{}, Metric{}))
+	testutil.ExpectNoDiff(t, m, n, testutil.IgnoreUnexported(sync.RWMutex{}, Metric{}, LabelValue{}, datum.BaseDatum{}))
 	d, _ := m.GetDatum()
 	datum.IncIntBy(d, 1, time.Now().UTC())
 	lv := m.FindLabelValueOrNil([]string{})
@@ -313,6 +313,132 @@ func TestGetDatumUnlimitedByDefault(t *testing.T) {
 	}
 	if got := len(m.LabelValues); got != 100 {
 		t.Errorf("default Limit=0 should be unbounded: got %d labelvalues, want 100", got)
+	}
+}
+
+func TestGetDatumEvictionForwardTimestampUpdate(t *testing.T) {
+	m := NewMetric("test", "prog", Counter, Int, "foo")
+	m.Limit = 2
+
+	da, err := m.GetDatum("a")
+	testutil.FatalIfErr(t, err)
+	datum.SetInt(da, 1, time.Unix(10, 0))
+
+	db, err := m.GetDatum("b")
+	testutil.FatalIfErr(t, err)
+	datum.SetInt(db, 1, time.Unix(20, 0))
+
+	// Advance "a" past "b" so "b" is now the oldest.
+	datum.SetInt(da, 2, time.Unix(30, 0))
+
+	dc, err := m.GetDatum("c")
+	testutil.FatalIfErr(t, err)
+	datum.SetInt(dc, 1, time.Unix(40, 0))
+
+	if got := len(m.LabelValues); got != 2 {
+		t.Fatalf("got %d labelvalues, want 2", got)
+	}
+	if m.FindLabelValueOrNil([]string{"b"}) != nil {
+		t.Errorf("expected oldest series \"b\" to be evicted")
+	}
+	if m.FindLabelValueOrNil([]string{"a"}) == nil {
+		t.Errorf("expected refreshed series \"a\" to remain")
+	}
+	if m.FindLabelValueOrNil([]string{"c"}) == nil {
+		t.Errorf("expected newest series \"c\" to remain")
+	}
+}
+
+func TestGetDatumEvictionBackwardTimestampUpdate(t *testing.T) {
+	m := NewMetric("test", "prog", Counter, Int, "foo")
+	m.Limit = 2
+
+	da, err := m.GetDatum("a")
+	testutil.FatalIfErr(t, err)
+	datum.SetInt(da, 1, time.Unix(20, 0))
+
+	db, err := m.GetDatum("b")
+	testutil.FatalIfErr(t, err)
+	datum.SetInt(db, 1, time.Unix(30, 0))
+
+	// Move "b" backward before "a".
+	datum.SetInt(db, 2, time.Unix(5, 0))
+
+	dc, err := m.GetDatum("c")
+	testutil.FatalIfErr(t, err)
+	datum.SetInt(dc, 1, time.Unix(40, 0))
+
+	if got := len(m.LabelValues); got != 2 {
+		t.Fatalf("got %d labelvalues, want 2", got)
+	}
+	if m.FindLabelValueOrNil([]string{"b"}) != nil {
+		t.Errorf("expected back-dated oldest series \"b\" to be evicted")
+	}
+	if m.FindLabelValueOrNil([]string{"a"}) == nil {
+		t.Errorf("expected newer series \"a\" to remain")
+	}
+}
+
+func TestGetDatumEvictionInterleavedRemove(t *testing.T) {
+	m := NewMetric("test", "prog", Counter, Int, "foo")
+	m.Limit = 3
+
+	da, err := m.GetDatum("a")
+	testutil.FatalIfErr(t, err)
+	datum.SetInt(da, 1, time.Unix(10, 0))
+
+	db, err := m.GetDatum("b")
+	testutil.FatalIfErr(t, err)
+	datum.SetInt(db, 1, time.Unix(20, 0))
+
+	dc, err := m.GetDatum("c")
+	testutil.FatalIfErr(t, err)
+	datum.SetInt(dc, 1, time.Unix(30, 0))
+
+	// Remove middle element ("b"); swap-remove should keep indices intact.
+	testutil.FatalIfErr(t, m.RemoveDatum("b"))
+
+	dd, err := m.GetDatum("d")
+	testutil.FatalIfErr(t, err)
+	datum.SetInt(dd, 1, time.Unix(40, 0))
+
+	de, err := m.GetDatum("e")
+	testutil.FatalIfErr(t, err)
+	datum.SetInt(de, 1, time.Unix(50, 0))
+
+	if got := len(m.LabelValues); got != 3 {
+		t.Fatalf("got %d labelvalues, want 3", got)
+	}
+	if m.FindLabelValueOrNil([]string{"a"}) != nil {
+		t.Errorf("expected oldest series \"a\" to be evicted")
+	}
+	for _, k := range []string{"c", "d", "e"} {
+		if m.FindLabelValueOrNil([]string{k}) == nil {
+			t.Errorf("expected series %q to remain", k)
+		}
+	}
+}
+
+func TestGetDatumEvictionLimitSetAfterAppends(t *testing.T) {
+	m := NewMetric("test", "prog", Counter, Int, "foo")
+	da, err := m.GetDatum("a")
+	testutil.FatalIfErr(t, err)
+	datum.SetInt(da, 1, time.Unix(10, 0))
+
+	db, err := m.GetDatum("b")
+	testutil.FatalIfErr(t, err)
+	datum.SetInt(db, 1, time.Unix(20, 0))
+
+	m.Limit = 2
+	dc, err := m.GetDatum("c")
+	testutil.FatalIfErr(t, err)
+	datum.SetInt(dc, 1, time.Unix(30, 0))
+
+	if got := len(m.LabelValues); got != 2 {
+		t.Fatalf("got %d labelvalues, want 2", got)
+	}
+	if m.FindLabelValueOrNil([]string{"a"}) != nil {
+		t.Errorf("expected oldest series \"a\" to be evicted")
 	}
 }
 

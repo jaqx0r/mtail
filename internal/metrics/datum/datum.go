@@ -28,16 +28,30 @@ type Datum interface {
 
 // BaseDatum is a struct used to record timestamps across all Datum implementations.
 type BaseDatum struct {
-	Time int64 // nanoseconds since unix epoch
+	Time   int64 // nanoseconds since unix epoch
+	onBack atomic.Pointer[atomic.Bool]
+}
+
+// SetBackwardTimeFlag attaches a flag that stamp sets to true whenever this
+// datum's timestamp moves backward relative to its previous value.
+func (d *BaseDatum) SetBackwardTimeFlag(flag *atomic.Bool) {
+	d.onBack.Store(flag)
 }
 
 var zeroTime time.Time
 
 func (d *BaseDatum) stamp(timestamp time.Time) {
+	var ns int64
 	if timestamp.IsZero() {
-		atomic.StoreInt64(&d.Time, time.Now().UTC().UnixNano())
+		ns = time.Now().UTC().UnixNano()
 	} else {
-		atomic.StoreInt64(&d.Time, timestamp.UnixNano())
+		ns = timestamp.UnixNano()
+	}
+	old := atomic.SwapInt64(&d.Time, ns)
+	if ns < old {
+		if flag := d.onBack.Load(); flag != nil {
+			flag.Store(true)
+		}
 	}
 }
 
