@@ -1,11 +1,22 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-      "config:recommended",
-	  ":automergeAll",
-	  ":automergePr",
-      "helpers:pinGitHubActionDigestsToSemver"
+    "config:recommended",
+    ":automergeAll",
+    ":automergePr",
+    "helpers:pinGitHubActionDigestsToSemver"
   ],
-    "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"],
-    "rebaseWhen" : "behind-base-branch"
+  "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"],
+  "rebaseWhen": "behind-base-branch",
+  "packageRules": [
+    {
+      "description": "Limit updates to GitHub Actions pinned to non-semver refs (e.g. main/master) to commits at least 3 days old, at most once a week",
+      "matchManagers": ["github-actions"],
+      "matchDatasources": ["github-digest"],
+      "matchUpdateTypes": ["digest"],
+      "minimumReleaseAge": "3 days",
+      "schedule": ["* * * * 1"],
+      "updateNotScheduled": false
+    }
+  ]
 }
