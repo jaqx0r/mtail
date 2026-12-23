@@ -263,10 +263,10 @@ func (m *Metric) RemoveOldestDatum() {
 	m.removeOldestDatumLocked()
 }
 
-// ensureHeapLocked ensures m.oldestHeap contains every current LabelValue and
-// reflects any backward timestamp update signaled via m.heapDirty.  The caller
-// must hold m's lock.
-func (m *Metric) ensureHeapLocked() {
+// syncOldestHeapLocked ensures m.oldestHeap contains every current LabelValue
+// and reflects any backward timestamp update signaled via m.heapDirty.  The
+// caller must hold m's lock.
+func (m *Metric) syncOldestHeapLocked() {
 	dirty := m.heapDirty.Swap(false)
 	if !dirty && len(m.oldestHeap) == len(m.LabelValues) {
 		return
@@ -305,7 +305,7 @@ func (m *Metric) removeOldestDatumLocked() bool {
 		m.removeDatumLocked(oldestLV.Labels...)
 		return true
 	}
-	m.ensureHeapLocked()
+	m.syncOldestHeapLocked()
 	for len(m.oldestHeap) > 0 {
 		lv := m.oldestHeap[0]
 		cur := lv.Value.TimeUTC().UnixNano()
@@ -317,7 +317,7 @@ func (m *Metric) removeOldestDatumLocked() bool {
 		if cur < lv.heapTS {
 			// A concurrent backward timestamp update raced ahead of heapDirty.
 			m.heapDirty.Store(true)
-			m.ensureHeapLocked()
+			m.syncOldestHeapLocked()
 			continue
 		}
 		glog.V(1).Infof("removeOldest: removing oldest LV: %v", lv)
