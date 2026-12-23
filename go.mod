@@ -14,7 +14,7 @@ require (
 	github.com/moricho/tparallel v0.3.2
 	github.com/pkg/errors v0.9.1
 	github.com/prometheus/client_golang v1.25.0
-	github.com/prometheus/common v0.74.0
+	github.com/prometheus/common v0.75.0
 	github.com/sanposhiho/wastedassign/v2 v2.1.0
 	github.com/sivchari/tenv v1.12.1
 	github.com/sonatard/noctx v0.5.1
