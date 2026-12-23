@@ -6,12 +6,14 @@
 package metrics
 
 import (
+	"container/heap"
 	"encoding/json"
 	"fmt"
 	"math/rand"
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/golang/glog"
@@ -75,6 +77,41 @@ type LabelValue struct {
 	Value  datum.Datum
 	// After this time of inactivity, the LabelValue is removed from the metric.
 	Expiry time.Duration `json:",omitempty"`
+
+	sliceIdx int   // 0-based index in Metric.LabelValues
+	heapPos  int   // 1-based index in Metric.oldestHeap (0 = not in heap)
+	heapTS   int64 // datum timestamp (UnixNano) recorded in Metric.oldestHeap
+}
+
+type backwardTimeFlagger interface {
+	SetBackwardTimeFlag(*atomic.Bool)
+}
+
+// oldestHeap is a min-heap of *LabelValue ordered by heapTS (Unix nanoseconds).
+type oldestHeap []*LabelValue
+
+func (h oldestHeap) Len() int           { return len(h) }
+func (h oldestHeap) Less(i, j int) bool { return h[i].heapTS < h[j].heapTS }
+func (h oldestHeap) Swap(i, j int) {
+	h[i], h[j] = h[j], h[i]
+	h[i].heapPos = i + 1
+	h[j].heapPos = j + 1
+}
+
+func (h *oldestHeap) Push(x any) {
+	lv := x.(*LabelValue)
+	lv.heapPos = len(*h) + 1
+	*h = append(*h, lv)
+}
+
+func (h *oldestHeap) Pop() any {
+	old := *h
+	n := len(old)
+	lv := old[n-1]
+	old[n-1] = nil
+	lv.heapPos = 0
+	*h = old[:n-1]
+	return lv
 }
 
 // Metric is an object that describes a metric, with its name, the creator and
@@ -91,6 +128,8 @@ type Metric struct {
 	Keys           []string      `json:",omitempty"`
 	LabelValues    []*LabelValue `json:",omitempty"`
 	labelValuesMap map[string]*LabelValue
+	oldestHeap     oldestHeap
+	heapDirty      atomic.Bool
 	Source         string        `json:",omitempty"`
 	Buckets        []datum.Range `json:",omitempty"`
 	Limit          int           `json:",omitempty"`
@@ -143,9 +182,21 @@ func (m *Metric) AppendLabelValue(lv *LabelValue) error {
 	if len(lv.Labels) != len(m.Keys) {
 		return errors.Errorf("Label values requested (%q) not same length as keys for metric %v", lv.Labels, m)
 	}
+	lv.sliceIdx = len(m.LabelValues)
 	m.LabelValues = append(m.LabelValues, lv)
 	k := buildLabelValueKey(lv.Labels)
 	m.labelValuesMap[k] = lv
+	if m.Limit > 0 {
+		if lv.Value != nil {
+			if f, ok := lv.Value.(backwardTimeFlagger); ok {
+				f.SetBackwardTimeFlag(&m.heapDirty)
+			}
+			lv.heapTS = lv.Value.TimeUTC().UnixNano()
+		}
+		if len(m.oldestHeap) == len(m.LabelValues)-1 {
+			heap.Push(&m.oldestHeap, lv)
+		}
+	}
 	return nil
 }
 
@@ -212,24 +263,68 @@ func (m *Metric) RemoveOldestDatum() {
 	m.removeOldestDatumLocked()
 }
 
+// ensureHeapLocked ensures m.oldestHeap contains every current LabelValue and
+// reflects any backward timestamp update signaled via m.heapDirty.  The caller
+// must hold m's lock.
+func (m *Metric) ensureHeapLocked() {
+	dirty := m.heapDirty.Swap(false)
+	if !dirty && len(m.oldestHeap) == len(m.LabelValues) {
+		return
+	}
+	m.oldestHeap = m.oldestHeap[:0]
+	for _, lv := range m.LabelValues {
+		if lv.Value != nil {
+			if f, ok := lv.Value.(backwardTimeFlagger); ok {
+				f.SetBackwardTimeFlag(&m.heapDirty)
+			}
+			lv.heapTS = lv.Value.TimeUTC().UnixNano()
+		}
+		m.oldestHeap = append(m.oldestHeap, lv)
+		lv.heapPos = len(m.oldestHeap)
+	}
+	heap.Init(&m.oldestHeap)
+}
+
 // removeOldestDatumLocked removes the LabelValue whose Datum has the oldest
 // timestamp.  The caller must hold m's lock.  It reports whether a datum was
-// removed (false only when the metric has no LabelValues left).  Finding the
-// oldest is a linear scan over LabelValues, the same policy Store.Gc already
-// uses; on the GetDatum path it runs only on a cache miss while at the Limit.
+// removed (false only when the metric has no LabelValues left).  For metrics
+// with Limit > 0 it uses m.oldestHeap (a lazy min-heap indexed by datum
+// timestamp, rebuilt only when a backward timestamp update is signaled).
 func (m *Metric) removeOldestDatumLocked() bool {
-	var oldestLV *LabelValue
-	for _, lv := range m.LabelValues {
-		if oldestLV == nil || lv.Value.TimeUTC().Before(oldestLV.Value.TimeUTC()) {
-			oldestLV = lv
-		}
-	}
-	if oldestLV == nil {
+	if len(m.LabelValues) == 0 {
 		return false
 	}
-	glog.V(1).Infof("removeOldest: removing oldest LV: %v", oldestLV)
-	m.removeDatumLocked(oldestLV.Labels...)
-	return true
+	if m.Limit <= 0 && len(m.oldestHeap) == 0 {
+		var oldestLV *LabelValue
+		for _, lv := range m.LabelValues {
+			if oldestLV == nil || lv.Value.TimeUTC().Before(oldestLV.Value.TimeUTC()) {
+				oldestLV = lv
+			}
+		}
+		glog.V(1).Infof("removeOldest: removing oldest LV: %v", oldestLV)
+		m.removeDatumLocked(oldestLV.Labels...)
+		return true
+	}
+	m.ensureHeapLocked()
+	for len(m.oldestHeap) > 0 {
+		lv := m.oldestHeap[0]
+		cur := lv.Value.TimeUTC().UnixNano()
+		if cur > lv.heapTS {
+			lv.heapTS = cur
+			heap.Fix(&m.oldestHeap, 0)
+			continue
+		}
+		if cur < lv.heapTS {
+			// A concurrent backward timestamp update raced ahead of heapDirty.
+			m.heapDirty.Store(true)
+			m.ensureHeapLocked()
+			continue
+		}
+		glog.V(1).Infof("removeOldest: removing oldest LV: %v", lv)
+		m.removeDatumLocked(lv.Labels...)
+		return true
+	}
+	return false
 }
 
 // RemoveDatum removes the Datum described by labelvalues from the Metric m.
@@ -251,13 +346,28 @@ func (m *Metric) removeDatumLocked(labelvalues ...string) {
 	if !ok {
 		return
 	}
-	for i := 0; i < len(m.LabelValues); i++ {
-		if m.LabelValues[i] == olv {
-			// remove from the slice
-			m.LabelValues = append(m.LabelValues[:i], m.LabelValues[i+1:]...)
-			delete(m.labelValuesMap, k)
-			break
+	delete(m.labelValuesMap, k)
+	if olv.heapPos > 0 {
+		heap.Remove(&m.oldestHeap, olv.heapPos-1)
+	}
+	idx := olv.sliceIdx
+	if idx < 0 || idx >= len(m.LabelValues) || m.LabelValues[idx] != olv {
+		idx = -1
+		for i := 0; i < len(m.LabelValues); i++ {
+			if m.LabelValues[i] == olv {
+				idx = i
+				break
+			}
 		}
+	}
+	if idx >= 0 {
+		last := len(m.LabelValues) - 1
+		if idx != last {
+			m.LabelValues[idx] = m.LabelValues[last]
+			m.LabelValues[idx].sliceIdx = idx
+		}
+		m.LabelValues[last] = nil
+		m.LabelValues = m.LabelValues[:last]
 	}
 }
 

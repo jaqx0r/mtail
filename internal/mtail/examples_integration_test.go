@@ -123,7 +123,7 @@ func TestExamplePrograms(t *testing.T) {
 					return nil
 				})
 
-				testutil.ExpectNoDiff(t, goldenStore, storeList, testutil.SortSlices(metrics.Less), testutil.IgnoreUnexported(metrics.Metric{}, sync.RWMutex{}, datum.String{}))
+				testutil.ExpectNoDiff(t, goldenStore, storeList, testutil.SortSlices(metrics.Less), testutil.IgnoreUnexported(metrics.Metric{}, metrics.LabelValue{}, sync.RWMutex{}, datum.BaseDatum{}, datum.String{}))
 			}))
 	}
 }
