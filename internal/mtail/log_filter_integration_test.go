@@ -47,9 +47,9 @@ func TestIncludeLog(t *testing.T) {
 	m, stopM := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(logFile), mtail.ProgramPath(progFile))
 	defer stopM()
 
-	lineCountCheck := m.ExpectMapExpvarDeltaWithDeadline("log_lines_total", logFile, 3)
-	progLineCountCheck := m.ExpectMapExpvarDeltaWithDeadline("prog_lines_total", "test.mtail", 3)
-	logCountCheck := m.ExpectExpvarDeltaWithDeadline("log_count", 1)
+	lineCountCheck := m.ExpectMapTelemetryDeltaWithDeadline("log_lines_total", logFile, 3)
+	progLineCountCheck := m.ExpectMapTelemetryDeltaWithDeadline("prog_lines_total", "test.mtail", 3)
+	logCountCheck := m.ExpectTelemetryDeltaWithDeadline("log_count", 1)
 
 	f := testutil.TestOpenFile(t, logFile)
 	defer f.Close()
@@ -88,9 +88,9 @@ func TestExcludeLog(t *testing.T) {
 	m, stopM := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(logFile), mtail.ProgramPath(mtail.ProgramPath("../../examples/log_filter_ignore.mtail")))
 	defer stopM()
 
-	lineCountCheck := m.ExpectMapExpvarDeltaWithDeadline("log_lines_total", logFile, 3)
-	progLineCountCheck := m.ExpectMapExpvarDeltaWithDeadline("prog_lines_total", "log_filter_ignore.mtail", 0) // not read
-	logCountCheck := m.ExpectExpvarDeltaWithDeadline("log_count", 1)
+	lineCountCheck := m.ExpectMapTelemetryDeltaWithDeadline("log_lines_total", logFile, 3)
+	progLineCountCheck := m.ExpectMapTelemetryDeltaWithDeadline("prog_lines_total", "log_filter_ignore.mtail", 0) // not read
+	logCountCheck := m.ExpectTelemetryDeltaWithDeadline("log_count", 1)
 
 	f := testutil.TestOpenFile(t, logFile)
 	defer f.Close()

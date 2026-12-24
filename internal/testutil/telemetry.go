@@ -11,8 +11,8 @@ import (
 	"github.com/jaqx0r/mtail/internal/telemetry"
 )
 
-// TestGetExpvar fetches the telemetry counter or gauge `name`.
-func TestGetExpvar(tb testing.TB, name string) telemetry.IntMetric {
+// TestGetTelemetry fetches the telemetry counter or gauge `name`.
+func TestGetTelemetry(tb testing.TB, name string) telemetry.IntMetric {
 	tb.Helper()
 	if c := telemetry.GetCounter(name); c != nil {
 		glog.Infof("Var %q is %v", name, c)
@@ -25,14 +25,14 @@ func TestGetExpvar(tb testing.TB, name string) telemetry.IntMetric {
 
 const defaultDoOrTimeoutDeadline = 10 * time.Second
 
-// ExpectExpvarDeltaWithDeadline returns a deferrable function which tests if the telemetry counter with name has changed by delta within the given deadline, once the function begins. Before returning, it fetches the original value for comparison.
-func ExpectExpvarDeltaWithDeadline(tb testing.TB, name string, want int64) func() {
+// ExpectTelemetryDeltaWithDeadline returns a deferrable function which tests if the telemetry counter with name has changed by delta within the given deadline, once the function begins. Before returning, it fetches the original value for comparison.
+func ExpectTelemetryDeltaWithDeadline(tb testing.TB, name string, want int64) func() {
 	tb.Helper()
 	deadline := defaultDoOrTimeoutDeadline
-	start := TestGetExpvar(tb, name).Value()
+	start := TestGetTelemetry(tb, name).Value()
 	check := func() (bool, error) {
 		tb.Helper()
-		now := TestGetExpvar(tb, name).Value()
+		now := TestGetTelemetry(tb, name).Value()
 		glog.Infof("now is %v", now)
 		return now-start == want, nil
 	}
@@ -41,14 +41,14 @@ func ExpectExpvarDeltaWithDeadline(tb testing.TB, name string, want int64) func(
 		ok, err := DoOrTimeout(check, deadline, 10*time.Millisecond)
 		FatalIfErr(tb, err)
 		if !ok {
-			now := TestGetExpvar(tb, name).Value()
+			now := TestGetTelemetry(tb, name).Value()
 			tb.Errorf("Did not see %s have delta by deadline: got %v - %v = %d, want %d", name, now, start, now-start, want)
 		}
 	}
 }
 
-// ExpectMapExpvarDeltaWithDeadline returns a deferrable function which tests if the telemetry labeled counter with name and key has changed by delta within the given deadline, once the function begins. Before returning, it fetches the original value for comparison.
-func ExpectMapExpvarDeltaWithDeadline(tb testing.TB, name, key string, want int64) func() {
+// ExpectMapTelemetryDeltaWithDeadline returns a deferrable function which tests if the telemetry labeled counter with name and key has changed by delta within the given deadline, once the function begins. Before returning, it fetches the original value for comparison.
+func ExpectMapTelemetryDeltaWithDeadline(tb testing.TB, name, key string, want int64) func() {
 	tb.Helper()
 	deadline := defaultDoOrTimeoutDeadline
 	lc := telemetry.GetLabeledCounter(name)

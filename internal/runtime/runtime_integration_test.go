@@ -1422,7 +1422,7 @@ func TestRuntimeEndToEnd(t *testing.T) {
 	for _, tc := range vmTests {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
-			progRuntimeErrorsCheck := testutil.ExpectMapExpvarDeltaWithDeadline(t, "prog_runtime_errors_total", tc.name, tc.errs)
+			progRuntimeErrorsCheck := testutil.ExpectMapTelemetryDeltaWithDeadline(t, "prog_runtime_errors_total", tc.name, tc.errs)
 
 			store := metrics.NewStore()
 			lines := make(chan *logline.LogLine, 1)

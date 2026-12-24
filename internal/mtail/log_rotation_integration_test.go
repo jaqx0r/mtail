@@ -32,8 +32,8 @@ func TestLogRotationBySoftLinkChange(t *testing.T) {
 			m, stopM := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(logFilepath))
 			defer stopM()
 
-			logCountCheck := m.ExpectExpvarDeltaWithDeadline("log_count", 1)
-			logOpensTotalCheck := m.ExpectMapExpvarDeltaWithDeadline("log_opens_total", logFilepath, 2)
+			logCountCheck := m.ExpectTelemetryDeltaWithDeadline("log_count", 1)
+			logOpensTotalCheck := m.ExpectMapTelemetryDeltaWithDeadline("log_opens_total", logFilepath, 2)
 
 			trueLog1 := testutil.TestOpenFile(t, logFilepath+".true1")
 			defer trueLog1.Close()
@@ -54,8 +54,8 @@ func TestLogRotationBySoftLinkChange(t *testing.T) {
 			defer trueLog2.Close()
 			m.AwakenPatternPollers(1, 1)
 			m.AwakenLogStreams(1, 1)
-			logClosedCheck := m.ExpectMapExpvarDeltaWithDeadline("log_closes_total", logFilepath, 1)
-			logCompletedCheck := m.ExpectExpvarDeltaWithDeadline("log_count", -1)
+			logClosedCheck := m.ExpectMapTelemetryDeltaWithDeadline("log_closes_total", logFilepath, 1)
+			logCompletedCheck := m.ExpectTelemetryDeltaWithDeadline("log_count", -1)
 			testutil.FatalIfErr(t, os.Remove(logFilepath))
 			if tc {
 				// Simulate a race where we poll for a pattern and remove the

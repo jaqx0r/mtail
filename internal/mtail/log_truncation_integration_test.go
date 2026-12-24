@@ -25,8 +25,8 @@ func TestLogTruncation(t *testing.T) {
 	m, stopM := mtail.TestStartServer(t, 1, 1, mtail.ProgramPath(progDir), mtail.LogPathPatterns(logDir+"/log"))
 	defer stopM()
 
-	logCountCheck := m.ExpectExpvarDeltaWithDeadline("log_count", 1)
-	linesCountCheck := m.ExpectExpvarDeltaWithDeadline("lines_total", 2)
+	logCountCheck := m.ExpectTelemetryDeltaWithDeadline("log_count", 1)
+	linesCountCheck := m.ExpectTelemetryDeltaWithDeadline("lines_total", 2)
 
 	logFile := filepath.Join(logDir, "log")
 	f := testutil.TestOpenFile(t, logFile)

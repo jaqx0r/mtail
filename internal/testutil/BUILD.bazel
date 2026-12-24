@@ -5,7 +5,7 @@ go_library(
     srcs = [
         "diff.go",
         "err.go",
-        "expvar.go",
+        "telemetry.go",
         "file.go",
         "flag.go",
         "fs.go",

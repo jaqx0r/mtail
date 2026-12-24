@@ -47,7 +47,7 @@ type TestServer struct {
 func TestMakeServer(tb testing.TB, patternWakers int, streamWakers int, options ...Option) *TestServer {
 	tb.Helper()
 
-	// Reset counters when running multiple tests.  Tests that use expvar
+	// Reset counters when running multiple tests.  Tests that use telemetry
 	// helpers cannot be made parallel.
 	glog.Info("resetting counters")
 	telemetry.GetCounter("lines_total").Reset()
@@ -127,22 +127,22 @@ func (ts *TestServer) LoadAllPrograms() {
 	}
 }
 
-// GetExpvar is a helper function on TestServer that acts like TestGetExpvar.
-func (ts *TestServer) GetExpvar(name string) telemetry.IntMetric {
+// GetTelemetry is a helper function on TestServer that acts like TestGetTelemetry.
+func (ts *TestServer) GetTelemetry(name string) telemetry.IntMetric {
 	ts.tb.Helper()
-	return testutil.TestGetExpvar(ts.tb, name)
+	return testutil.TestGetTelemetry(ts.tb, name)
 }
 
-// ExpectExpvarDeltaWithDeadline returns a deferrable function which tests if the expvar metric with name has changed by delta within the given deadline, once the function begins.  Before returning, it fetches the original value for comparison.
-func (ts *TestServer) ExpectExpvarDeltaWithDeadline(name string, want int64) func() {
+// ExpectTelemetryDeltaWithDeadline returns a deferrable function which tests if the telemetry metric with name has changed by delta within the given deadline, once the function begins.  Before returning, it fetches the original value for comparison.
+func (ts *TestServer) ExpectTelemetryDeltaWithDeadline(name string, want int64) func() {
 	ts.tb.Helper()
-	return testutil.ExpectExpvarDeltaWithDeadline(ts.tb, name, want)
+	return testutil.ExpectTelemetryDeltaWithDeadline(ts.tb, name, want)
 }
 
-// ExpectMapExpvarMetricDeltaWithDeadline returns a deferrable function which tests if the expvar map metric with name and key has changed by delta within the given deadline, once the function begins.  Before returning, it fetches the original value for comparison.
-func (ts *TestServer) ExpectMapExpvarDeltaWithDeadline(name, key string, want int64) func() {
+// ExpectMapTelemetryDeltaWithDeadline returns a deferrable function which tests if the telemetry labeled counter with name and key has changed by delta within the given deadline, once the function begins.  Before returning, it fetches the original value for comparison.
+func (ts *TestServer) ExpectMapTelemetryDeltaWithDeadline(name, key string, want int64) func() {
 	ts.tb.Helper()
-	return testutil.ExpectMapExpvarDeltaWithDeadline(ts.tb, name, key, want)
+	return testutil.ExpectMapTelemetryDeltaWithDeadline(ts.tb, name, key, want)
 }
 
 // GetProgramMetric fetches the datum of the program metric name.

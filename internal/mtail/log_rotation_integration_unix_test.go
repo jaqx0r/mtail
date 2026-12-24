@@ -49,8 +49,8 @@ func TestLogRotationByRename(t *testing.T) {
 			m, stopM := mtail.TestStartServer(t, 1, 1, mtail.ProgramPath(progDir), mtail.LogPathPatterns(logDir+"/log"))
 			defer stopM()
 
-			logOpensTotalCheck := m.ExpectMapExpvarDeltaWithDeadline("log_opens_total", logFile, 1)
-			logLinesTotalCheck := m.ExpectMapExpvarDeltaWithDeadline("log_lines_total", logFile, 3)
+			logOpensTotalCheck := m.ExpectMapTelemetryDeltaWithDeadline("log_opens_total", logFile, 1)
+			logLinesTotalCheck := m.ExpectMapTelemetryDeltaWithDeadline("log_lines_total", logFile, 3)
 
 			testutil.WriteString(t, f, "line 1\n")
 			m.AwakenLogStreams(1, 1)
@@ -58,8 +58,8 @@ func TestLogRotationByRename(t *testing.T) {
 			testutil.WriteString(t, f, "line 2\n")
 			m.AwakenLogStreams(1, 1)
 
-			logClosedCheck := m.ExpectMapExpvarDeltaWithDeadline("log_closes_total", logFile, 1)
-			logCompletedCheck := m.ExpectExpvarDeltaWithDeadline("log_count", -1)
+			logClosedCheck := m.ExpectMapTelemetryDeltaWithDeadline("log_closes_total", logFile, 1)
+			logCompletedCheck := m.ExpectTelemetryDeltaWithDeadline("log_count", -1)
 			glog.Info("rename")
 			err = os.Rename(logFile, logFile+".1")
 			testutil.FatalIfErr(t, err)

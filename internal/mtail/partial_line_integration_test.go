@@ -34,7 +34,7 @@ func TestPartialLineRead(t *testing.T) {
 	m.AwakenPatternPollers(1, 1)
 	m.AwakenLogStreams(1, 1) // Force read to EOF
 
-	lineCountCheck := m.ExpectExpvarDeltaWithDeadline("lines_total", 2)
+	lineCountCheck := m.ExpectTelemetryDeltaWithDeadline("lines_total", 2)
 
 	testutil.WriteString(t, f, "line 1\n")
 	m.AwakenLogStreams(1, 1)

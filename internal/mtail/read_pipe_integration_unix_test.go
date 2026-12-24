@@ -41,7 +41,7 @@ func TestReadFromFifo(t *testing.T) {
 	m, stopM := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(logDir+"/*"), mtail.ProgramPath(progDir))
 	defer stopM()
 
-	lineCountCheck := m.ExpectExpvarDeltaWithDeadline("lines_total", 3)
+	lineCountCheck := m.ExpectTelemetryDeltaWithDeadline("lines_total", 3)
 
 	testutil.WriteString(t, f, "1\n2\n3\n")
 	m.AwakenPatternPollers(1, 1)
@@ -68,7 +68,7 @@ func TestReadFromSocket(t *testing.T) {
 			m, stopM := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(scheme+"://"+logDir+"/sock"), mtail.ProgramPath(progDir))
 			defer stopM()
 
-			lineCountCheck := m.ExpectExpvarDeltaWithDeadline("lines_total", 3)
+			lineCountCheck := m.ExpectTelemetryDeltaWithDeadline("lines_total", 3)
 
 			s, err := net.DialUnix(scheme, nil, &net.UnixAddr{Name: logFile, Net: scheme})
 			testutil.FatalIfErr(t, err)

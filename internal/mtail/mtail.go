@@ -184,7 +184,7 @@ func New(ctx context.Context, store *metrics.Store, options ...Option) (*Server,
 	m.rOpts = append(m.rOpts, runtime.PrometheusRegisterer(m.reg))
 
 	// TODO(jaq): Should these move to initExporter?
-	expvarDescs := map[string]*prometheus.Desc{
+	telemetryDescs := map[string]*prometheus.Desc{
 		// internal/tailer/file.go
 		"log_errors_total":    prometheus.NewDesc("log_errors_total", "number of IO errors encountered per log file", []string{"logfile"}, nil),
 		"log_rotations_total": prometheus.NewDesc("log_rotations_total", "number of log rotation events per log file", []string{"logfile"}, nil),
@@ -202,7 +202,7 @@ func New(ctx context.Context, store *metrics.Store, options ...Option) (*Server,
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	// Prefix all internal telemetry metrics with 'mtail_'
 	prometheus.WrapRegistererWithPrefix("mtail_", m.reg).MustRegister(
-		telemetry.NewPrometheusCollector(expvarDescs))
+		telemetry.NewPrometheusCollector(telemetryDescs))
 	if err := m.SetOption(options...); err != nil {
 		return nil, err
 	}

@@ -39,7 +39,7 @@ func TestRelativeLog(t *testing.T) {
 	m.AwakenLogStreams(1, 1) // Force read to EOF
 
 	inputLines := []string{"hi", "hi2", "hi3"}
-	lineCountCheck := m.ExpectExpvarDeltaWithDeadline("lines_total", int64(len(inputLines)))
+	lineCountCheck := m.ExpectTelemetryDeltaWithDeadline("lines_total", int64(len(inputLines)))
 
 	for _, x := range inputLines {
 		// write to log file
