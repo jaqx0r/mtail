@@ -17,6 +17,9 @@ go_library(
         "@com_github_golang_glog//:glog",
         "@com_github_pkg_errors//:errors",
         "@com_github_prometheus_client_golang//prometheus",
+        "@io_opentelemetry_go_otel//:otel",
+        "@io_opentelemetry_go_otel//attribute",
+        "@io_opentelemetry_go_otel//codes",
     ],
 )
 
@@ -24,6 +27,7 @@ go_test(
     name = "runtime_test",
     size = "small",
     srcs = [
+        "fuzz_test.go",
         "runtime_integration_test.go",
         "runtime_test.go",
     ],
@@ -32,6 +36,8 @@ go_test(
         "//internal/logline",
         "//internal/metrics",
         "//internal/metrics/datum",
+        "//internal/runtime/compiler",
+        "//internal/runtime/vm",
         "//internal/testutil",
         "@com_github_golang_glog//:glog",
     ],

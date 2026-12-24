@@ -164,13 +164,15 @@ allocations.
 
 ## Distributed Tracing
 
-`mtail` can export traces to the [Jaeger](https://www.jaegertracing.io/) trace collector.  Specify the Jaeger endpoint with the `--jaeger_endpoint` flag
+`mtail` exports traces using OpenTelemetry over OTLP gRPC. Enable OpenTelemetry with `--experimental_enable_opentelemetry`, or set `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` (Jaeger natively supports OTLP ingestion).
 
 ```
-mtail --jaeger_endpoint http://localhost:14268/api/traces
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 mtail --progs ... --logs ...
 ```
 
-The `--trace_sample_period` flag can be used to set how often a trace is sampled and sent to the collector.  Set it to `100` to collect one in 100 traces.
+Use standard OpenTelemetry environment variables such as `OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG` to control sampling.
+
+The legacy OpenCensus flags `--jaeger_endpoint` and `--trace_sample_period` are deprecated. `--jaeger_endpoint` is no longer used and logs a warning if set. `--trace_sample_period` still configures ratio sampling (`1/N`) when non-zero, but logs a deprecation warning.
 
 ## Deployment problems
 

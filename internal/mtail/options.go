@@ -10,12 +10,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"contrib.go.opencensus.io/exporter/jaeger"
 	"github.com/jaqx0r/mtail/internal/exporter"
 	"github.com/jaqx0r/mtail/internal/runtime"
 	"github.com/jaqx0r/mtail/internal/tailer"
 	"github.com/jaqx0r/mtail/internal/waker"
-	"go.opencensus.io/trace"
 )
 
 // Option configures mtail.Server.
@@ -248,20 +246,11 @@ var LogRuntimeErrors = &niladicOption{
 	},
 }
 
-// JaegerReporter creates a new jaeger reporter that sends to the given Jaeger endpoint address.
-type JaegerReporter string
+// TraceSamplePeriod sets the OpenTelemetry trace sampling period (every nth trace).
+type TraceSamplePeriod int
 
-func (opt JaegerReporter) apply(_ *Server) error {
-	je, err := jaeger.NewExporter(jaeger.Options{
-		CollectorEndpoint: string(opt),
-		Process: jaeger.Process{
-			ServiceName: "mtail",
-		},
-	})
-	if err != nil {
-		return err
-	}
-	trace.RegisterExporter(je)
+func (opt TraceSamplePeriod) apply(m *Server) error {
+	m.eOpts = append(m.eOpts, exporter.TraceSamplePeriod(int(opt)))
 	return nil
 }
 

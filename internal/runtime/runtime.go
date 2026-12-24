@@ -8,6 +8,7 @@ package runtime
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"expvar"
 	"io"
@@ -26,7 +27,12 @@ import (
 	"github.com/jaqx0r/mtail/internal/runtime/vm"
 	"github.com/pkg/errors"
 	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 )
+
+var runtimeTracer = otel.Tracer("github.com/jaqx0r/mtail/internal/runtime")
 
 var (
 	// LineCount counts the number of lines received by the program loader.
@@ -103,7 +109,7 @@ func (r *Runtime) LoadAllPrograms() error {
 
 // LoadProgram loads or reloads a program from the full pathname programPath.  The name of
 // the program is the basename of the file.
-func (r *Runtime) LoadProgram(programPath string) error {
+func (r *Runtime) LoadProgram(programPath string) (err error) {
 	name := filepath.Base(programPath)
 	if strings.HasPrefix(name, ".") {
 		glog.V(2).Infof("Skipping %s because it is a hidden file.", programPath)
@@ -112,6 +118,17 @@ func (r *Runtime) LoadProgram(programPath string) error {
 	if filepath.Ext(name) != fileExt {
 		glog.V(2).Infof("Skipping %s due to file extension.", programPath)
 		return nil
+	}
+	_, span := runtimeTracer.Start(context.Background(), "runtime.LoadProgram")
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		span.End()
+	}()
+	if span.IsRecording() {
+		span.SetAttributes(attribute.String("program.name", name))
 	}
 	f, err := os.OpenFile(filepath.Clean(programPath), os.O_RDONLY, 0o600)
 	if err != nil {
@@ -140,8 +157,19 @@ func (r *Runtime) LoadProgram(programPath string) error {
 // exists, the previous virtual machine is terminated and the new loaded over
 // it.  If the new program fails to compile, any existing virtual machine with
 // the same name remains running.
-func (r *Runtime) CompileAndRun(name string, input io.Reader) error {
+func (r *Runtime) CompileAndRun(name string, input io.Reader) (err error) {
 	glog.V(2).Infof("CompileAndRun %s", name)
+	_, span := runtimeTracer.Start(context.Background(), "runtime.CompileAndRun")
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		span.End()
+	}()
+	if span.IsRecording() {
+		span.SetAttributes(attribute.String("program.name", name))
+	}
 	var buf bytes.Buffer
 	tee := io.TeeReader(input, &buf)
 	hasher := sha256.New()

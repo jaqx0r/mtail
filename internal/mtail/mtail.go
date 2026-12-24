@@ -24,7 +24,6 @@ import (
 	vc "github.com/prometheus/client_golang/prometheus/collectors/version"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/prometheus/common/version"
-	"go.opencensus.io/zpages"
 )
 
 // Server contains the state of the main mtail program.
@@ -121,7 +120,6 @@ func (m *Server) initHTTPServer() error {
 	mux.Handle("/metrics", promhttp.HandlerFor(m.reg, promhttp.HandlerOpts{}))
 	mux.HandleFunc("/json", http.HandlerFunc(m.e.HandleJSON))
 	mux.HandleFunc("/graphite", http.HandlerFunc(m.e.HandleGraphite))
-	zpages.Handle(mux, "/")
 
 	srv := &http.Server{
 		ReadTimeout:       1 * time.Second,

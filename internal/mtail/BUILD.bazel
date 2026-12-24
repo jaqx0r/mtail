@@ -27,9 +27,6 @@ go_library(
         "@com_github_prometheus_client_golang//prometheus/collectors/version",
         "@com_github_prometheus_client_golang//prometheus/promhttp",
         "@com_github_prometheus_common//version",
-        "@io_opencensus_go//trace",
-        "@io_opencensus_go//zpages",
-        "@io_opencensus_go_contrib_exporter_jaeger//:jaeger",
     ],
 )
 
