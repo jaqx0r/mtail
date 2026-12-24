@@ -626,8 +626,16 @@ func (v *VM) execute(t *thread, i code.Instr) {
 				return
 			}
 			re := int(val)
+			if re >= len(t.matches) || len(t.matches[re].indices) == 0 {
+				v.errorf("No match result for regex index %d", re)
+				return
+			}
 			// Store the result from the re'th index at the s'th index
 			m := t.matches[re]
+			if s < 0 || len(m.indices) < 2*(s+1) {
+				v.errorf("Not enough capture groups matched from %d indices to select %dth", len(m.indices)/2, s)
+				return
+			}
 			ts = m.captureGroup(s)
 		}
 		if cached, ok := v.timeMemos.Get(ts); !ok {
