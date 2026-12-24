@@ -1327,3 +1327,31 @@ func BenchmarkDloadHit(b *testing.B) {
 		_ = v.t.Pop()
 	}
 }
+
+func BenchmarkDloadMiss(b *testing.B) {
+	const batch = 1024
+	i := code.Instr{Opcode: code.Dload, Operand: 2, SourceLine: 0}
+	v := makeVM(i, nil)
+	var method any = "GET"
+	paths := make([]any, batch)
+	for k := range paths {
+		paths[k] = fmt.Sprintf("/path/%d", k)
+	}
+	m := metrics.NewMetric("misses", "tst", metrics.Counter, metrics.Int, "method", "path")
+	var metric any = m
+	b.ReportAllocs()
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		if n > 0 && n%batch == 0 {
+			b.StopTimer()
+			m = metrics.NewMetric("misses", "tst", metrics.Counter, metrics.Int, "method", "path")
+			metric = m
+			b.StartTimer()
+		}
+		v.t.Push(method)
+		v.t.Push(paths[n%batch])
+		v.t.Push(metric)
+		v.execute(v.t, i)
+		_ = v.t.Pop()
+	}
+}
