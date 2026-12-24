@@ -1114,3 +1114,59 @@ func TestIPMatchInstr(t *testing.T) {
 		})
 	}
 }
+
+func TestStrptimeCaprefBounds(t *testing.T) {
+	tests := []struct {
+		name        string
+		matches     []matchResult
+		reIndex     int64
+		capIndex    int
+		errContains string
+	}{
+		{
+			name:        "regex index out of range",
+			matches:     []matchResult{},
+			reIndex:     0,
+			capIndex:    0,
+			errContains: "No match result for regex index 0",
+		},
+		{
+			name:        "regex not matched",
+			matches:     []matchResult{{}},
+			reIndex:     0,
+			capIndex:    0,
+			errContains: "No match result for regex index 0",
+		},
+		{
+			name:        "capture group out of range",
+			matches:     []matchResult{{text: "2026-01-01", indices: []int{0, 10}}},
+			reIndex:     0,
+			capIndex:    1,
+			errContains: "Not enough capture groups matched",
+		},
+		{
+			name:        "negative capture group",
+			matches:     []matchResult{{text: "2026-01-01", indices: []int{0, 10}}},
+			reIndex:     0,
+			capIndex:    -1,
+			errContains: "Not enough capture groups matched",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			i := code.Instr{Opcode: code.Strptime, Operand: 2, SourceLine: 0}
+			v := makeVM(i, nil)
+			v.t.matches = tc.matches
+			v.t.Push(tc.reIndex)
+			v.t.Push(tc.capIndex)
+			v.t.Push(time.RFC3339)
+			v.execute(v.t, i)
+			if !v.terminate {
+				t.Fatalf("expected runtime error containing %q, got none", tc.errContains)
+			}
+			if !strings.Contains(v.RuntimeErrorString(), tc.errContains) {
+				t.Errorf("expected error containing %q, got %q", tc.errContains, v.RuntimeErrorString())
+			}
+		})
+	}
+}
