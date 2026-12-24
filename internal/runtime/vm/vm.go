@@ -29,31 +29,45 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-// timeParseCache is a fixed-size cache for strptime parse results.
+const timeParseCacheSize = 256
+
+type timeParseEntry struct {
+	key string
+	val time.Time
+}
+
+// timeParseCache is a fixed-size ring buffer cache for strptime parse results.
 // It uses FIFO eviction when the cache reaches capacity.
 type timeParseCache struct {
-	entries map[string]time.Time
-	order   []string
-	max     int
+	entries [timeParseCacheSize]timeParseEntry
+	head    int
+	count   int
 }
 
-// Get retrieves a cached parse result.
+// Get retrieves a cached parse result, scanning backward from the most recently added entry.
 func (c *timeParseCache) Get(key string) (time.Time, bool) {
-	v, ok := c.entries[key]
-	return v, ok
+	for i := 1; i <= c.count; i++ {
+		idx := (c.head - i + len(c.entries)) % len(c.entries)
+		if c.entries[idx].key == key {
+			return c.entries[idx].val, true
+		}
+	}
+	return time.Time{}, false
 }
 
-// Add stores a parse result. If the cache is full, the oldest entry is evicted.
+// Add stores a parse result. If the cache is full, the oldest entry is overwritten.
 func (c *timeParseCache) Add(key string, val time.Time) {
-	if len(c.entries) >= c.max {
-		oldest := c.order[0]
-		delete(c.entries, oldest)
-		c.order = c.order[1:]
+	for i := 0; i < c.count; i++ {
+		if c.entries[i].key == key {
+			c.entries[i].val = val
+			return
+		}
 	}
-	if _, exists := c.entries[key]; !exists {
-		c.order = append(c.order, key)
+	c.entries[c.head] = timeParseEntry{key: key, val: val}
+	c.head = (c.head + 1) % len(c.entries)
+	if c.count < len(c.entries) {
+		c.count++
 	}
-	c.entries[key] = val
 }
 
 var (
@@ -1124,15 +1138,14 @@ func New(name string, obj *code.Object, env Env, opts ...Option) *VM {
 		env = defaultEnv{}
 	}
 	v := &VM{
-		name:      name,
-		re:        obj.Regexps,
-		str:       obj.Strings,
-		ipsets:    obj.IPSets,
-		Metrics:   obj.Metrics,
-		prog:      obj.Program,
-		initProg:  obj.InitProgram,
-		timeMemos: timeParseCache{max: 64, entries: make(map[string]time.Time)},
-		env:       env,
+		name:     name,
+		re:       obj.Regexps,
+		str:      obj.Strings,
+		ipsets:   obj.IPSets,
+		Metrics:  obj.Metrics,
+		prog:     obj.Program,
+		initProg: obj.InitProgram,
+		env:      env,
 		threadPool: sync.Pool{
 			New: func() any {
 				return &thread{

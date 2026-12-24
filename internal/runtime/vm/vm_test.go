@@ -6,6 +6,7 @@ package vm
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"runtime"
 	"strings"
@@ -1169,4 +1170,67 @@ func TestStrptimeCaprefBounds(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTimeParseCache(t *testing.T) {
+	t.Run("insert and get", func(t *testing.T) {
+		var c timeParseCache
+		want := time.Unix(100, 0).UTC()
+		c.Add("ts1", want)
+		got, ok := c.Get("ts1")
+		if !ok || !got.Equal(want) {
+			t.Fatalf("Get(ts1) = (%v, %v), want (%v, true)", got, ok, want)
+		}
+		if _, ok := c.Get("missing"); ok {
+			t.Fatal("Get(missing) unexpectedly returned ok=true")
+		}
+	})
+
+	t.Run("fifo eviction on wrap-around", func(t *testing.T) {
+		var c timeParseCache
+		for i := 0; i < timeParseCacheSize; i++ {
+			c.Add(fmt.Sprintf("ts%d", i), time.Unix(int64(i), 0).UTC())
+		}
+		// Adding one more evicts ts0.
+		c.Add("overflow", time.Unix(999, 0).UTC())
+		if _, ok := c.Get("ts0"); ok {
+			t.Fatal("expected ts0 to be evicted")
+		}
+		if got, ok := c.Get("ts1"); !ok || !got.Equal(time.Unix(1, 0).UTC()) {
+			t.Fatalf("expected ts1 to remain, got (%v, %v)", got, ok)
+		}
+		if got, ok := c.Get("overflow"); !ok || !got.Equal(time.Unix(999, 0).UTC()) {
+			t.Fatalf("expected overflow to be present, got (%v, %v)", got, ok)
+		}
+	})
+
+	t.Run("update existing key when full does not evict", func(t *testing.T) {
+		var c timeParseCache
+		for i := 0; i < timeParseCacheSize; i++ {
+			c.Add(fmt.Sprintf("ts%d", i), time.Unix(int64(i), 0).UTC())
+		}
+		updated := time.Unix(4242, 0).UTC()
+		c.Add("ts5", updated)
+		if c.count != timeParseCacheSize {
+			t.Fatalf("count = %d, want %d", c.count, timeParseCacheSize)
+		}
+		if got, ok := c.Get("ts0"); !ok || !got.Equal(time.Unix(0, 0).UTC()) {
+			t.Fatalf("expected ts0 to remain after updating existing key, got (%v, %v)", got, ok)
+		}
+		if got, ok := c.Get("ts5"); !ok || !got.Equal(updated) {
+			t.Fatalf("expected ts5 to be updated to %v, got (%v, %v)", updated, got, ok)
+		}
+	})
+
+	t.Run("zero allocations", func(t *testing.T) {
+		var c timeParseCache
+		ts := time.Unix(1, 0).UTC()
+		allocs := testing.AllocsPerRun(100, func() {
+			c.Add("2026-01-01T00:00:00Z", ts)
+			_, _ = c.Get("2026-01-01T00:00:00Z")
+		})
+		if allocs != 0 {
+			t.Fatalf("AllocsPerRun = %v, want 0", allocs)
+		}
+	})
 }
