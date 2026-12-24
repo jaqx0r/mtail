@@ -20,6 +20,9 @@ import (
 	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/logline"
 	"github.com/jaqx0r/mtail/internal/waker"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 )
 
 var (
@@ -28,7 +31,8 @@ var (
 	// logOpens counts the opens of new log file descriptors/sockets.
 	logOpens = expvar.NewMap("log_opens_total")
 	// logCloses counts the closes of old log file descriptors/sockets.
-	logCloses = expvar.NewMap("log_closes_total")
+	logCloses       = expvar.NewMap("log_closes_total")
+	logstreamTracer = otel.Tracer("github.com/jaqx0r/mtail/internal/tailer/logstream")
 )
 
 // LogStream.
@@ -61,7 +65,18 @@ const (
 // `pathname`.  The LogStream will watch `ctx` for a cancellation signal, and
 // notify the `wg` when it is Done.  `oneShot` is used for testing and only
 // works for regular files that can be seeked.
-func New(ctx context.Context, wg *sync.WaitGroup, waker waker.Waker, pathname string, oneShot OneShotMode) (LogStream, error) {
+func New(ctx context.Context, wg *sync.WaitGroup, waker waker.Waker, pathname string, oneShot OneShotMode) (ls LogStream, err error) {
+	_, span := logstreamTracer.Start(ctx, "logstream.New")
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		span.End()
+	}()
+	if span.IsRecording() {
+		span.SetAttributes(attribute.String("log.path", pathname))
+	}
 	if wg == nil {
 		return nil, ErrNeedsWaitgroup
 	}

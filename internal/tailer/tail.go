@@ -20,10 +20,16 @@ import (
 	"github.com/jaqx0r/mtail/internal/logline"
 	"github.com/jaqx0r/mtail/internal/tailer/logstream"
 	"github.com/jaqx0r/mtail/internal/waker"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 )
 
 // logCount records the number of logs that are being tailed.
-var logCount = expvar.NewInt("log_count")
+var (
+	logCount     = expvar.NewInt("log_count")
+	tailerTracer = otel.Tracer("github.com/jaqx0r/mtail/internal/tailer")
+)
 
 // Tailer polls the filesystem for log sources that match given
 // `LogPathPatterns` and creates `LogStream`s to tail them.
@@ -253,12 +259,23 @@ func (t *Tailer) SetIgnorePattern(pattern string) error {
 }
 
 // TailPath registers a filesystem pathname to be tailed.
-func (t *Tailer) TailPath(pathname string) error {
+func (t *Tailer) TailPath(pathname string) (err error) {
 	t.logstreamsMu.Lock()
 	defer t.logstreamsMu.Unlock()
 	if _, ok := t.logstreams[pathname]; ok {
 		glog.V(2).Infof("already got a logstream on %q", pathname)
 		return nil
+	}
+	_, span := tailerTracer.Start(t.ctx, "tailer.TailPath")
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		span.End()
+	}()
+	if span.IsRecording() {
+		span.SetAttributes(attribute.String("log.path", pathname))
 	}
 	l, err := logstream.New(t.ctx, &t.wg, t.logstreamPollWaker, pathname, t.oneShot)
 	if err != nil {

@@ -20,6 +20,9 @@ go_library(
         "//internal/logline",
         "//internal/waker",
         "@com_github_golang_glog//:glog",
+        "@io_opentelemetry_go_otel//:otel",
+        "@io_opentelemetry_go_otel//attribute",
+        "@io_opentelemetry_go_otel//codes",
     ],
 )
 

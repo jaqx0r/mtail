@@ -19,7 +19,6 @@ import (
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/mtail"
 	"github.com/jaqx0r/mtail/internal/waker"
-	"go.opencensus.io/trace"
 )
 
 type seqStringFlag []string
@@ -76,8 +75,8 @@ var (
 	httpInfoEndpoints    = flag.Bool("http_info_endpoint", true, "Enable info endpoints (/progz,/varz).")
 
 	// Tracing.
-	jaegerEndpoint    = flag.String("jaeger_endpoint", "", "If set, collector endpoint URL of jaeger thrift service")
-	traceSamplePeriod = flag.Int("trace_sample_period", 0, "Sample period for traces.  If non-zero, every nth trace will be sampled.")
+	jaegerEndpoint    = flag.String("jaeger_endpoint", "", "DEPRECATED: Jaeger Thrift exporter has been removed; configure OTLP tracing via OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT.")
+	traceSamplePeriod = flag.Int("trace_sample_period", 0, "DEPRECATED: use OTEL_TRACES_SAMPLER / OTEL_TRACES_SAMPLER_ARG instead. If non-zero, every nth trace will be sampled.")
 
 	// Deprecated.
 	_ = flag.Bool("disable_fsnotify", true, "DEPRECATED: this flag is no longer in use.")
@@ -148,8 +147,11 @@ func main() {
 		}
 	}
 
+	if *jaegerEndpoint != "" {
+		glog.Warning("--jaeger_endpoint is deprecated and no longer used; configure OTLP tracing via OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT.")
+	}
 	if *traceSamplePeriod > 0 {
-		trace.ApplyConfig(trace.Config{DefaultSampler: trace.ProbabilitySampler(1 / float64(*traceSamplePeriod))})
+		glog.Warning("--trace_sample_period is deprecated; use OTEL_TRACES_SAMPLER / OTEL_TRACES_SAMPLER_ARG instead.")
 	}
 	if *pollInterval == 0 {
 		glog.Infof("no poll log data interval specified; defaulting to 250ms poll")
@@ -227,8 +229,8 @@ func main() {
 		opts = append(opts, mtail.EmitMetricTimestamp)
 		eOpts = append(eOpts, exporter.EmitTimestamp())
 	}
-	if *jaegerEndpoint != "" {
-		opts = append(opts, mtail.JaegerReporter(*jaegerEndpoint))
+	if *traceSamplePeriod > 0 {
+		opts = append(opts, mtail.TraceSamplePeriod(*traceSamplePeriod))
 	}
 	store := metrics.NewStore()
 	if *expiredMetricGcTickInterval > 0 {

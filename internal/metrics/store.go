@@ -13,7 +13,10 @@ import (
 
 	"github.com/golang/glog"
 	"github.com/pkg/errors"
+	"go.opentelemetry.io/otel"
 )
+
+var metricsTracer = otel.Tracer("github.com/jaqx0r/mtail/internal/metrics")
 
 // Store contains Metrics.
 type Store struct {
@@ -154,6 +157,9 @@ func (s *Store) Range(f func(*Metric) error) error {
 // Gc iterates through the Store looking for metrics that can be tidied up,
 // if they are passed their expiry or sized greater than their limit.
 func (s *Store) Gc() error {
+	_, span := metricsTracer.Start(context.Background(), "metrics.Store.Gc")
+	defer span.End()
+
 	glog.Info("Running Store.Expire()")
 	now := time.Now()
 	return s.Range(func(m *Metric) error {

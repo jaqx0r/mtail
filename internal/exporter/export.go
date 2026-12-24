@@ -32,19 +32,20 @@ var (
 
 // Exporter manages the export of metrics to passive and active collectors.
 type Exporter struct {
-	ctx            context.Context
-	cancelFunc     context.CancelFunc
-	wg             sync.WaitGroup
-	store          *metrics.Store
-	pushInterval   time.Duration
-	hostname       string
-	version        string
-	omitProgLabel  bool
-	emitTimestamp  bool
-	exportDisabled bool
-	pushTargets    []pushOptions
-	initDone       chan struct{}
-	shutdownDone   chan struct{}
+	ctx               context.Context
+	cancelFunc        context.CancelFunc
+	wg                sync.WaitGroup
+	store             *metrics.Store
+	pushInterval      time.Duration
+	hostname          string
+	version           string
+	omitProgLabel     bool
+	emitTimestamp     bool
+	exportDisabled    bool
+	traceSamplePeriod int
+	pushTargets       []pushOptions
+	initDone          chan struct{}
+	shutdownDone      chan struct{}
 }
 
 // Option configures a new Exporter.
@@ -96,6 +97,14 @@ func DisableExport() Option {
 	}
 }
 
+// TraceSamplePeriod sets the sampling period for OpenTelemetry traces (every nth trace).
+func TraceSamplePeriod(period int) Option {
+	return func(e *Exporter) error {
+		e.traceSamplePeriod = period
+		return nil
+	}
+}
+
 var ErrNeedsStore = errors.New("exporter needs a Store")
 
 // New creates a new Exporter.
@@ -137,6 +146,11 @@ func New(ctx context.Context, store *metrics.Store, options ...Option) (*Exporte
 	if *enableOpenTelemetry {
 		err := e.InitOtel(ctx)
 		if err != nil {
+			return nil, err
+		}
+	}
+	if *enableOpenTelemetry || os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != "" || os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") != "" {
+		if err := e.InitOtelTracing(ctx); err != nil {
 			return nil, err
 		}
 	}

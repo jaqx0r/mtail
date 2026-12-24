@@ -16,6 +16,8 @@ import (
 	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/logline"
 	"github.com/jaqx0r/mtail/internal/waker"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 )
 
 // fileTruncates counts the truncations of a file stream.
@@ -160,11 +162,18 @@ func (fs *fileStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 				}
 				if !os.SameFile(fi, newfi) {
 					glog.V(2).Infof("stream(%s): adding a new file routine", fs.sourcename)
+					_, rspan := logstreamTracer.Start(ctx, "logstream.file.rotate")
+					if rspan.IsRecording() {
+						rspan.SetAttributes(attribute.String("log.path", fs.pathname))
+					}
 					// Stream from start always true on a stream reopen
 					if nerr := fs.stream(ctx, wg, waker, newfi, oneShot, true); nerr != nil {
+						rspan.RecordError(nerr)
+						rspan.SetStatus(codes.Error, nerr.Error())
 						glog.Info("stream(%s): new stream: %v", fs.sourcename, nerr)
 						close(fs.lines)
 					}
+					rspan.End()
 					// We're at EOF so there's nothing left to read here.
 					return
 				}
@@ -184,13 +193,20 @@ func (fs *fileStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 				// mtail to notice.
 				if newfi.Size() < currentOffset {
 					glog.V(2).Infof("stream(%s): truncate? currentoffset is %d and size is %d", fs.sourcename, currentOffset, newfi.Size())
+					_, tspan := logstreamTracer.Start(ctx, "logstream.file.truncate")
+					if tspan.IsRecording() {
+						tspan.SetAttributes(attribute.String("log.path", fs.pathname))
+					}
 					// About to lose all remaining data because of the truncate so flush the accumulator.
 					lr.Finish(ctx)
 					p, serr := fd.Seek(0, io.SeekStart)
 					if serr != nil {
+						tspan.RecordError(serr)
+						tspan.SetStatus(codes.Error, serr.Error())
 						logErrors.Add(fs.sourcename, 1)
 						glog.Infof("stream(%s): seek: %v", fs.sourcename, serr)
 					}
+					tspan.End()
 					glog.V(2).Infof("stream(%s): Seeked to %d", fs.sourcename, p)
 					fileTruncates.Add(fs.sourcename, 1)
 					continue

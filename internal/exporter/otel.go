@@ -16,16 +16,25 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
+	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/instrumentation"
 	"go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/sdk/resource"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 )
 
-var processStartTime = time.Now()
+var (
+	processStartTime = time.Now()
+	exporterTracer   = otel.Tracer("github.com/jaqx0r/mtail/internal/exporter")
+)
 
 // Produce implements the opentelemetry Producer.Produce method.
-func (e *Exporter) Produce(context.Context) ([]metricdata.ScopeMetrics, error) {
+func (e *Exporter) Produce(ctx context.Context) ([]metricdata.ScopeMetrics, error) {
+	_, span := exporterTracer.Start(ctx, "exporter.Produce")
+	defer span.End()
+
 	scopedOtelMetrics := make(map[string][]metricdata.Metrics)
 
 	e.store.Range(func(m *metrics.Metric) error {
@@ -92,6 +101,9 @@ func (e *Exporter) Produce(context.Context) ([]metricdata.ScopeMetrics, error) {
 		otelMetrics = append(otelMetrics, metricdata.ScopeMetrics{Scope: instrumentation.Scope{Name: prog},
 			Metrics: scopedOtelMetrics[prog],
 		})
+	}
+	if span.IsRecording() {
+		span.SetAttributes(attribute.Int("mtail.scopes", len(otelMetrics)))
 	}
 	return otelMetrics, nil
 }
@@ -245,13 +257,17 @@ func otelLabels(labels map[string]string) attribute.Set {
 	return attribute.NewSet(kvs...)
 }
 
-func (e *Exporter) InitOtel(ctx context.Context) error {
-	res, err := resource.New(ctx,
+func (e *Exporter) otelResource(ctx context.Context) (*resource.Resource, error) {
+	return resource.New(ctx,
 		resource.WithHost(),
 		resource.WithAttributes(
 			attribute.String("service.name", "mtail"),
 			attribute.String("service.version", e.version),
 		))
+}
+
+func (e *Exporter) InitOtel(ctx context.Context) error {
+	res, err := e.otelResource(ctx)
 	if err != nil {
 		return err
 	}
@@ -268,7 +284,48 @@ func (e *Exporter) InitOtel(ctx context.Context) error {
 	go func() {
 		defer e.wg.Done()
 		<-e.ctx.Done()
-		meterProvider.Shutdown(ctx)
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), *writeDeadline)
+		defer cancel()
+		_ = meterProvider.Shutdown(shutdownCtx)
+	}()
+
+	return nil
+}
+
+// InitOtelTracing initializes the global OpenTelemetry TracerProvider using an
+// OTLP gRPC exporter configured from standard OTEL_EXPORTER_OTLP_* env vars.
+func (e *Exporter) InitOtelTracing(ctx context.Context) error {
+	res, err := e.otelResource(ctx)
+	if err != nil {
+		return err
+	}
+	traceExp, err := otlptracegrpc.New(ctx, otlptracegrpc.WithInsecure(), otlptracegrpc.WithTimeout(*writeDeadline))
+	if err != nil {
+		return err
+	}
+	opts := []sdktrace.TracerProviderOption{
+		sdktrace.WithBatcher(traceExp),
+		sdktrace.WithResource(res),
+	}
+	if e.traceSamplePeriod > 0 {
+		opts = append(opts, sdktrace.WithSampler(
+			sdktrace.ParentBased(sdktrace.TraceIDRatioBased(1/float64(e.traceSamplePeriod))),
+		))
+	}
+	tracerProvider := sdktrace.NewTracerProvider(opts...)
+	otel.SetTracerProvider(tracerProvider)
+	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
+		propagation.TraceContext{},
+		propagation.Baggage{},
+	))
+
+	e.wg.Add(1)
+	go func() {
+		defer e.wg.Done()
+		<-e.ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), *writeDeadline)
+		defer cancel()
+		_ = tracerProvider.Shutdown(shutdownCtx)
 	}()
 
 	return nil
