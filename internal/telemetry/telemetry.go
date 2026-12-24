@@ -22,19 +22,36 @@ import (
 	"go.opentelemetry.io/otel/metric"
 )
 
-// Counter is an atomic int64 metric backed by sync/atomic so hot-path updates
-// have no OpenTelemetry attribute-encoding overhead.
+// IntMetric is implemented by Counter and Gauge.
+type IntMetric interface {
+	Value() int64
+}
+
+// Counter is an atomic int64 monotonic counter backed by sync/atomic so
+// hot-path updates have no OpenTelemetry attribute-encoding overhead.
 type Counter struct {
-	name   string
-	desc   string
-	upDown bool
-	v      atomic.Int64
+	name string
+	desc string
+	v    atomic.Int64
 }
 
 func (c *Counter) Add(delta int64) { c.v.Add(delta) }
 func (c *Counter) Set(val int64)   { c.v.Store(val) }
 func (c *Counter) Value() int64    { return c.v.Load() }
 func (c *Counter) String() string  { return strconv.FormatInt(c.v.Load(), 10) }
+
+// Gauge is an atomic int64 gauge backed by sync/atomic so hot-path updates
+// have no OpenTelemetry attribute-encoding overhead.
+type Gauge struct {
+	name string
+	desc string
+	v    atomic.Int64
+}
+
+func (g *Gauge) Add(delta int64) { g.v.Add(delta) }
+func (g *Gauge) Set(val int64)   { g.v.Store(val) }
+func (g *Gauge) Value() int64    { return g.v.Load() }
+func (g *Gauge) String() string  { return strconv.FormatInt(g.v.Load(), 10) }
 
 // LabeledCounter is a map of string label value to atomic int64 counter.
 type LabeledCounter struct {
@@ -93,6 +110,7 @@ func (lc *LabeledCounter) String() string {
 var (
 	regMu           sync.RWMutex
 	counters        = map[string]*Counter{}
+	gauges          = map[string]*Gauge{}
 	labeledCounters = map[string]*LabeledCounter{}
 )
 
@@ -108,16 +126,16 @@ func NewCounter(name, desc string) *Counter {
 	return c
 }
 
-// NewUpDownCounter registers and returns a non-monotonic Counter (gauge-like).
-func NewUpDownCounter(name, desc string) *Counter {
+// NewGauge registers and returns a Gauge.
+func NewGauge(name, desc string) *Gauge {
 	regMu.Lock()
 	defer regMu.Unlock()
-	if existing, ok := counters[name]; ok {
+	if existing, ok := gauges[name]; ok {
 		return existing
 	}
-	c := &Counter{name: name, desc: desc, upDown: true}
-	counters[name] = c
-	return c
+	g := &Gauge{name: name, desc: desc}
+	gauges[name] = g
+	return g
 }
 
 // NewLabeledCounter registers and returns a LabeledCounter keyed by labelKey.
@@ -139,6 +157,13 @@ func GetCounter(name string) *Counter {
 	return counters[name]
 }
 
+// GetGauge looks up a registered Gauge by name.
+func GetGauge(name string) *Gauge {
+	regMu.RLock()
+	defer regMu.RUnlock()
+	return gauges[name]
+}
+
 // GetLabeledCounter looks up a registered LabeledCounter by name.
 func GetLabeledCounter(name string) *LabeledCounter {
 	regMu.RLock()
@@ -154,34 +179,37 @@ func RegisterOTel(meter metric.Meter) (metric.Registration, error) {
 	for _, c := range counters {
 		cs = append(cs, c)
 	}
+	gs := make([]*Gauge, 0, len(gauges))
+	for _, g := range gauges {
+		gs = append(gs, g)
+	}
 	lcs := make([]*LabeledCounter, 0, len(labeledCounters))
 	for _, lc := range labeledCounters {
 		lcs = append(lcs, lc)
 	}
 	regMu.RUnlock()
 
-	obs := make([]metric.Observable, 0, len(cs)+len(lcs))
-	type counterBinding struct {
-		c *Counter
+	obs := make([]metric.Observable, 0, len(cs)+len(gs)+len(lcs))
+	type intBinding struct {
+		m IntMetric
 		i metric.Int64Observable
 	}
-	var cBindings []counterBinding
+	var bindings []intBinding
 	for _, c := range cs {
-		if c.upDown {
-			inst, err := meter.Int64ObservableUpDownCounter(c.name, metric.WithDescription(c.desc))
-			if err != nil {
-				return nil, err
-			}
-			obs = append(obs, inst)
-			cBindings = append(cBindings, counterBinding{c: c, i: inst})
-		} else {
-			inst, err := meter.Int64ObservableCounter(c.name, metric.WithDescription(c.desc))
-			if err != nil {
-				return nil, err
-			}
-			obs = append(obs, inst)
-			cBindings = append(cBindings, counterBinding{c: c, i: inst})
+		inst, err := meter.Int64ObservableCounter(c.name, metric.WithDescription(c.desc))
+		if err != nil {
+			return nil, err
 		}
+		obs = append(obs, inst)
+		bindings = append(bindings, intBinding{m: c, i: inst})
+	}
+	for _, g := range gs {
+		inst, err := meter.Int64ObservableGauge(g.name, metric.WithDescription(g.desc))
+		if err != nil {
+			return nil, err
+		}
+		obs = append(obs, inst)
+		bindings = append(bindings, intBinding{m: g, i: inst})
 	}
 
 	type labeledBinding struct {
@@ -199,8 +227,8 @@ func RegisterOTel(meter metric.Meter) (metric.Registration, error) {
 	}
 
 	return meter.RegisterCallback(func(_ context.Context, o metric.Observer) error {
-		for _, b := range cBindings {
-			o.ObserveInt64(b.i, b.c.Value())
+		for _, b := range bindings {
+			o.ObserveInt64(b.i, b.m.Value())
 		}
 		for _, b := range lcBindings {
 			b.lc.Range(func(label string, value int64) {
@@ -235,6 +263,10 @@ func (p *prometheusCollector) Collect(ch chan<- prometheus.Metric) {
 			ch <- prometheus.MustNewConstMetric(desc, prometheus.CounterValue, float64(c.Value()))
 			continue
 		}
+		if g, ok := gauges[name]; ok {
+			ch <- prometheus.MustNewConstMetric(desc, prometheus.GaugeValue, float64(g.Value()))
+			continue
+		}
 		if lc, ok := labeledCounters[name]; ok {
 			lc.Range(func(label string, value int64) {
 				ch <- prometheus.MustNewConstMetric(desc, prometheus.CounterValue, float64(value), label)
@@ -255,6 +287,9 @@ func DebugVarsHandler() http.Handler {
 		regMu.RLock()
 		for name, c := range counters {
 			entries[name] = json.RawMessage(c.String())
+		}
+		for name, g := range gauges {
+			entries[name] = json.RawMessage(g.String())
 		}
 		for name, lc := range labeledCounters {
 			entries[name] = json.RawMessage(lc.String())

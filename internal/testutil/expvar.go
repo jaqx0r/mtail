@@ -11,12 +11,16 @@ import (
 	"github.com/jaqx0r/mtail/internal/telemetry"
 )
 
-// TestGetExpvar fetches the telemetry counter `name`.
-func TestGetExpvar(tb testing.TB, name string) *telemetry.Counter {
+// TestGetExpvar fetches the telemetry counter or gauge `name`.
+func TestGetExpvar(tb testing.TB, name string) telemetry.IntMetric {
 	tb.Helper()
-	v := telemetry.GetCounter(name)
-	glog.Infof("Var %q is %v", name, v)
-	return v
+	if c := telemetry.GetCounter(name); c != nil {
+		glog.Infof("Var %q is %v", name, c)
+		return c
+	}
+	g := telemetry.GetGauge(name)
+	glog.Infof("Var %q is %v", name, g)
+	return g
 }
 
 const defaultDoOrTimeoutDeadline = 10 * time.Second

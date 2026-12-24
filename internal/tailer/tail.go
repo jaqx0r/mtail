@@ -27,7 +27,7 @@ import (
 
 // logCount records the number of logs that are being tailed.
 var (
-	logCount     = telemetry.NewUpDownCounter("log_count", "Number of logs currently being tailed.")
+	logCount     = telemetry.NewGauge("log_count", "Number of logs currently being tailed.")
 	tailerTracer = otel.Tracer("github.com/jaqx0r/mtail/internal/tailer")
 )
 

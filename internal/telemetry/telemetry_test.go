@@ -23,6 +23,16 @@ func TestCounterAndLabeledCounter(t *testing.T) {
 		t.Fatalf("GetCounter returned unexpected counter")
 	}
 
+	g := NewGauge("test_telemetry_gauge", "test gauge")
+	g.Set(5)
+	g.Add(-2)
+	if got := g.Value(); got != 3 {
+		t.Fatalf("Gauge.Value() = %d, want 3", got)
+	}
+	if got := GetGauge("test_telemetry_gauge"); got != g {
+		t.Fatalf("GetGauge returned unexpected gauge")
+	}
+
 	lc := NewLabeledCounter("test_telemetry_labeled", "test labeled", "label")
 	lc.Reset()
 	lc.Add("a", 2)

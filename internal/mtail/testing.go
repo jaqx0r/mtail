@@ -51,7 +51,7 @@ func TestMakeServer(tb testing.TB, patternWakers int, streamWakers int, options 
 	// helpers cannot be made parallel.
 	glog.Info("resetting counters")
 	telemetry.GetCounter("lines_total").Set(0)
-	telemetry.GetCounter("log_count").Set(0)
+	telemetry.GetGauge("log_count").Set(0)
 	telemetry.GetLabeledCounter("log_lines_total").Reset()
 	telemetry.GetLabeledCounter("log_opens_total").Reset()
 	telemetry.GetLabeledCounter("log_closes_total").Reset()
@@ -128,7 +128,7 @@ func (ts *TestServer) LoadAllPrograms() {
 }
 
 // GetExpvar is a helper function on TestServer that acts like TestGetExpvar.
-func (ts *TestServer) GetExpvar(name string) *telemetry.Counter {
+func (ts *TestServer) GetExpvar(name string) telemetry.IntMetric {
 	ts.tb.Helper()
 	return testutil.TestGetExpvar(ts.tb, name)
 }
