@@ -27,7 +27,7 @@ func TestNewProg(t *testing.T) {
 	m, stopM := mtail.TestStartServer(t, 0, 0, mtail.ProgramPath(progDir), mtail.LogPathPatterns(logDir+"/*"))
 	defer stopM()
 
-	progLoadsTotalCheck := m.ExpectMapExpvarDeltaWithDeadline("prog_loads_total", "nocode.mtail", 1)
+	progLoadsTotalCheck := m.ExpectMapTelemetryDeltaWithDeadline("prog_loads_total", "nocode.mtail", 1)
 
 	f := testutil.TestOpenFile(t, progDir+"/nocode.mtail")
 	defer f.Close()
@@ -53,7 +53,7 @@ func TestProgramReloadNoDuplicateMetrics(t *testing.T) {
 	m, stopM := mtail.TestStartServer(t, 1, 1, mtail.ProgramPath(progDir), mtail.LogPathPatterns(logDir+"/*"))
 	defer stopM()
 
-	progLoadsTotalCheck := m.ExpectMapExpvarDeltaWithDeadline("prog_loads_total", "program.mtail", 1)
+	progLoadsTotalCheck := m.ExpectMapTelemetryDeltaWithDeadline("prog_loads_total", "program.mtail", 1)
 
 	progpath := filepath.Join(progDir, "program.mtail")
 	p := testutil.TestOpenFile(t, progpath)
@@ -69,7 +69,7 @@ func TestProgramReloadNoDuplicateMetrics(t *testing.T) {
 	m.AwakenLogStreams(1, 1)
 
 	fooIncreaseCheck()
-	progLoadsTotalCheck = m.ExpectMapExpvarDeltaWithDeadline("prog_loads_total", "program.mtail", 1)
+	progLoadsTotalCheck = m.ExpectMapTelemetryDeltaWithDeadline("prog_loads_total", "program.mtail", 1)
 
 	p = testutil.TestOpenFile(t, progpath) // opens in append mode
 	testutil.WriteString(t, p, "#\n")      // append just enough to change but still valid
@@ -99,7 +99,7 @@ func TestProgramUnloadIfDeleted(t *testing.T) {
 	m, stopM := mtail.TestStartServer(t, 0, 0, mtail.ProgramPath(progDir), mtail.LogPathPatterns(logDir+"/*"))
 	defer stopM()
 
-	progLoadsTotalCheck := m.ExpectMapExpvarDeltaWithDeadline("prog_loads_total", "program.mtail", 1)
+	progLoadsTotalCheck := m.ExpectMapTelemetryDeltaWithDeadline("prog_loads_total", "program.mtail", 1)
 
 	progpath := filepath.Join(progDir, "program.mtail")
 	p := testutil.TestOpenFile(t, progpath)
@@ -109,7 +109,7 @@ func TestProgramUnloadIfDeleted(t *testing.T) {
 
 	progLoadsTotalCheck()
 
-	progUnloadsTotalCheck := m.ExpectMapExpvarDeltaWithDeadline("prog_unloads_total", "program.mtail", 1)
+	progUnloadsTotalCheck := m.ExpectMapTelemetryDeltaWithDeadline("prog_unloads_total", "program.mtail", 1)
 
 	testutil.FatalIfErr(t, os.Remove(progpath))
 	m.LoadAllPrograms()

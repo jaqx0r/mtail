@@ -7,7 +7,6 @@ package exporter
 
 import (
 	"context"
-	"expvar"
 	"flag"
 	"fmt"
 	"io"
@@ -21,6 +20,7 @@ import (
 
 	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/metrics"
+	"github.com/jaqx0r/mtail/internal/telemetry"
 	"github.com/pkg/errors"
 )
 
@@ -238,7 +238,7 @@ func formatLabels(name string, m map[string]string, ksep, sep, rep string) strin
 // sockets.
 type formatter func(string, *metrics.Metric, *metrics.LabelSet, time.Duration) string
 
-func (e *Exporter) writeSocketMetrics(c io.Writer, f formatter, exportTotal *expvar.Int, exportSuccess *expvar.Int) error {
+func (e *Exporter) writeSocketMetrics(c io.Writer, f formatter, exportTotal *telemetry.Counter, exportSuccess *telemetry.Counter) error {
 	return e.store.Range(func(m *metrics.Metric) error {
 		if m.Hidden {
 			return nil
@@ -325,7 +325,7 @@ func (e *Exporter) StartMetricPush() {
 type pushOptions struct {
 	net, addr      string
 	f              formatter
-	total, success *expvar.Int
+	total, success *telemetry.Counter
 }
 
 // RegisterPushExport adds a push export connection to the Exporter.  Items in

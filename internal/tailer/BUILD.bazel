@@ -11,6 +11,7 @@ go_library(
     deps = [
         "//internal/logline",
         "//internal/tailer/logstream",
+        "//internal/telemetry",
         "//internal/waker",
         "@com_github_golang_glog//:glog",
         "@io_opentelemetry_go_otel//:otel",

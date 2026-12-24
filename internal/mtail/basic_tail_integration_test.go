@@ -26,8 +26,8 @@ func TestBasicTail(t *testing.T) {
 
 	logFile := filepath.Join(logDir, "log")
 
-	lineCountCheck := m.ExpectMapExpvarDeltaWithDeadline("log_lines_total", logFile, 3)
-	logCountCheck := m.ExpectExpvarDeltaWithDeadline("log_count", 1)
+	lineCountCheck := m.ExpectMapTelemetryDeltaWithDeadline("log_lines_total", logFile, 3)
+	logCountCheck := m.ExpectTelemetryDeltaWithDeadline("log_count", 1)
 
 	f := testutil.TestOpenFile(t, logFile)
 	defer f.Close()
@@ -61,7 +61,7 @@ func TestNewLogDoesNotMatchIsIgnored(t *testing.T) {
 	m, stopM := mtail.TestStartServer(t, 1, 0, mtail.LogPathPatterns(logFilepath))
 	defer stopM()
 
-	logCountCheck := m.ExpectExpvarDeltaWithDeadline("log_count", 0)
+	logCountCheck := m.ExpectTelemetryDeltaWithDeadline("log_count", 0)
 
 	// touch log file
 	newLogFilepath := filepath.Join(workdir, "log1")

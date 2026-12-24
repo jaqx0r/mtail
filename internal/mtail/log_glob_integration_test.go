@@ -4,7 +4,6 @@
 package mtail_test
 
 import (
-	"expvar"
 	"os"
 	"path/filepath"
 	"testing"
@@ -48,8 +47,8 @@ func TestGlobBeforeStart(t *testing.T) {
 	m, stopM := mtail.TestStartServer(t, 0, 0, mtail.LogPathPatterns(filepath.Join(workdir, "log*")))
 	defer stopM()
 
-	if r := m.GetExpvar("log_count"); r.(*expvar.Int).Value() != count {
-		t.Errorf("Expecting log count of %d, received %d", count, r)
+	if r := m.GetTelemetry("log_count"); r.Value() != count {
+		t.Errorf("Expecting log count of %d, received %d", count, r.Value())
 	}
 }
 
@@ -86,7 +85,7 @@ func TestGlobAfterStart(t *testing.T) {
 			count++
 		}
 	}
-	logCountCheck := m.ExpectExpvarDeltaWithDeadline("log_count", count)
+	logCountCheck := m.ExpectTelemetryDeltaWithDeadline("log_count", count)
 	for _, tt := range globTests {
 		log := testutil.TestOpenFile(t, tt.name)
 		defer log.Close()
@@ -144,8 +143,8 @@ func TestGlobIgnoreFolder(t *testing.T) {
 	m, stopM := mtail.TestStartServer(t, 0, 0, mtail.LogPathPatterns(filepath.Join(workdir, "log*")), mtail.IgnoreRegexPattern("\\.gz"))
 	defer stopM()
 
-	if r := m.GetExpvar("log_count"); r.(*expvar.Int).Value() != count {
-		t.Errorf("Expecting log count of %d, received %v", count, r)
+	if r := m.GetTelemetry("log_count"); r.Value() != count {
+		t.Errorf("Expecting log count of %d, received %v", count, r.Value())
 	}
 }
 
@@ -185,8 +184,8 @@ func TestFilenameRegexIgnore(t *testing.T) {
 	m, stopM := mtail.TestStartServer(t, 0, 0, mtail.LogPathPatterns(filepath.Join(workdir, "log*")), mtail.IgnoreRegexPattern("\\.gz"))
 	defer stopM()
 
-	if r := m.GetExpvar("log_count"); r.(*expvar.Int).Value() != count {
-		t.Errorf("Log count not matching, expected: %d received: %v", count, r)
+	if r := m.GetTelemetry("log_count"); r.Value() != count {
+		t.Errorf("Log count not matching, expected: %d received: %v", count, r.Value())
 	}
 }
 
@@ -208,7 +207,7 @@ func TestGlobRelativeAfterStart(t *testing.T) {
 	defer stopM()
 
 	{
-		logCountCheck := m.ExpectExpvarDeltaWithDeadline("log_count", 1)
+		logCountCheck := m.ExpectTelemetryDeltaWithDeadline("log_count", 1)
 
 		logFile := filepath.Join(logDir, "log.1.txt")
 		f := testutil.TestOpenFile(t, logFile)
@@ -225,7 +224,7 @@ func TestGlobRelativeAfterStart(t *testing.T) {
 
 	{
 
-		logCountCheck := m.ExpectExpvarDeltaWithDeadline("log_count", 1)
+		logCountCheck := m.ExpectTelemetryDeltaWithDeadline("log_count", 1)
 
 		logFile := filepath.Join(logDir, "log.2.txt")
 		f := testutil.TestOpenFile(t, logFile)
@@ -240,7 +239,7 @@ func TestGlobRelativeAfterStart(t *testing.T) {
 		logCountCheck()
 	}
 	{
-		logCountCheck := m.ExpectExpvarDeltaWithDeadline("log_count", 0)
+		logCountCheck := m.ExpectTelemetryDeltaWithDeadline("log_count", 0)
 
 		logFile := filepath.Join(logDir, "log.2.txt")
 		f := testutil.TestOpenFile(t, logFile)

@@ -5,7 +5,6 @@ package mtail
 
 import (
 	"context"
-	"expvar"
 	"fmt"
 	"os"
 	"runtime"
@@ -15,6 +14,7 @@ import (
 	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/metrics/datum"
+	"github.com/jaqx0r/mtail/internal/telemetry"
 	"github.com/jaqx0r/mtail/internal/testutil"
 	"github.com/jaqx0r/mtail/internal/waker"
 )
@@ -47,17 +47,17 @@ type TestServer struct {
 func TestMakeServer(tb testing.TB, patternWakers int, streamWakers int, options ...Option) *TestServer {
 	tb.Helper()
 
-	// Reset counters when running multiple tests.  Tests that use expvar
+	// Reset counters when running multiple tests.  Tests that use telemetry
 	// helpers cannot be made parallel.
 	glog.Info("resetting counters")
-	expvar.Get("lines_total").(*expvar.Int).Set(0)
-	expvar.Get("log_count").(*expvar.Int).Set(0)
-	expvar.Get("log_lines_total").(*expvar.Map).Init()
-	expvar.Get("log_opens_total").(*expvar.Map).Init()
-	expvar.Get("log_closes_total").(*expvar.Map).Init()
-	expvar.Get("file_truncates_total").(*expvar.Map).Init()
-	expvar.Get("prog_loads_total").(*expvar.Map).Init()
-	expvar.Get("prog_lines_total").(*expvar.Map).Init()
+	telemetry.GetCounter("lines_total").Reset()
+	telemetry.GetGauge("log_count").Set(0)
+	telemetry.GetLabeledCounter("log_lines_total").Reset()
+	telemetry.GetLabeledCounter("log_opens_total").Reset()
+	telemetry.GetLabeledCounter("log_closes_total").Reset()
+	telemetry.GetLabeledCounter("file_truncates_total").Reset()
+	telemetry.GetLabeledCounter("prog_loads_total").Reset()
+	telemetry.GetLabeledCounter("prog_lines_total").Reset()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	ts := &TestServer{
@@ -127,22 +127,22 @@ func (ts *TestServer) LoadAllPrograms() {
 	}
 }
 
-// GetExpvar is a helper function on TestServer that acts like TestGetExpvar.
-func (ts *TestServer) GetExpvar(name string) expvar.Var {
+// GetTelemetry is a helper function on TestServer that acts like TestGetTelemetry.
+func (ts *TestServer) GetTelemetry(name string) telemetry.IntMetric {
 	ts.tb.Helper()
-	return testutil.TestGetExpvar(ts.tb, name)
+	return testutil.TestGetTelemetry(ts.tb, name)
 }
 
-// ExpectExpvarDeltaWithDeadline returns a deferrable function which tests if the expvar metric with name has changed by delta within the given deadline, once the function begins.  Before returning, it fetches the original value for comparison.
-func (ts *TestServer) ExpectExpvarDeltaWithDeadline(name string, want int64) func() {
+// ExpectTelemetryDeltaWithDeadline returns a deferrable function which tests if the telemetry metric with name has changed by delta within the given deadline, once the function begins.  Before returning, it fetches the original value for comparison.
+func (ts *TestServer) ExpectTelemetryDeltaWithDeadline(name string, want int64) func() {
 	ts.tb.Helper()
-	return testutil.ExpectExpvarDeltaWithDeadline(ts.tb, name, want)
+	return testutil.ExpectTelemetryDeltaWithDeadline(ts.tb, name, want)
 }
 
-// ExpectMapExpvarMetricDeltaWithDeadline returns a deferrable function which tests if the expvar map metric with name and key has changed by delta within the given deadline, once the function begins.  Before returning, it fetches the original value for comparison.
-func (ts *TestServer) ExpectMapExpvarDeltaWithDeadline(name, key string, want int64) func() {
+// ExpectMapTelemetryDeltaWithDeadline returns a deferrable function which tests if the telemetry labeled counter with name and key has changed by delta within the given deadline, once the function begins.  Before returning, it fetches the original value for comparison.
+func (ts *TestServer) ExpectMapTelemetryDeltaWithDeadline(name, key string, want int64) func() {
 	ts.tb.Helper()
-	return testutil.ExpectMapExpvarDeltaWithDeadline(ts.tb, name, key, want)
+	return testutil.ExpectMapTelemetryDeltaWithDeadline(ts.tb, name, key, want)
 }
 
 // GetProgramMetric fetches the datum of the program metric name.

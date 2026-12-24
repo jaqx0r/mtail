@@ -6,7 +6,6 @@ package mtail
 import (
 	"context"
 	"errors"
-	"expvar"
 	"net"
 	"net/http"
 	"net/http/pprof"
@@ -19,6 +18,7 @@ import (
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/runtime"
 	"github.com/jaqx0r/mtail/internal/tailer"
+	"github.com/jaqx0r/mtail/internal/telemetry"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	vc "github.com/prometheus/client_golang/prometheus/collectors/version"
@@ -104,7 +104,7 @@ func (m *Server) initHTTPServer() error {
 
 	mux := http.NewServeMux()
 	if m.httpDebugEndpoints {
-		mux.Handle("/debug/vars", expvar.Handler())
+		mux.Handle("/debug/vars", telemetry.DebugVarsHandler())
 		mux.HandleFunc("/debug/pprof/", pprof.Index)
 		mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
 		mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
@@ -184,7 +184,7 @@ func New(ctx context.Context, store *metrics.Store, options ...Option) (*Server,
 	m.rOpts = append(m.rOpts, runtime.PrometheusRegisterer(m.reg))
 
 	// TODO(jaq): Should these move to initExporter?
-	expvarDescs := map[string]*prometheus.Desc{
+	telemetryDescs := map[string]*prometheus.Desc{
 		// internal/tailer/file.go
 		"log_errors_total":    prometheus.NewDesc("log_errors_total", "number of IO errors encountered per log file", []string{"logfile"}, nil),
 		"log_rotations_total": prometheus.NewDesc("log_rotations_total", "number of log rotation events per log file", []string{"logfile"}, nil),
@@ -200,9 +200,9 @@ func New(ctx context.Context, store *metrics.Store, options ...Option) (*Server,
 	m.reg.MustRegister(
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
-	// Prefix all expvar metrics with 'mtail_'
+	// Prefix all internal telemetry metrics with 'mtail_'
 	prometheus.WrapRegistererWithPrefix("mtail_", m.reg).MustRegister(
-		collectors.NewExpvarCollector(expvarDescs))
+		telemetry.NewPrometheusCollector(telemetryDescs))
 	if err := m.SetOption(options...); err != nil {
 		return nil, err
 	}

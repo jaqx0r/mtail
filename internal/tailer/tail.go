@@ -8,7 +8,6 @@ package tailer
 import (
 	"context"
 	"errors"
-	"expvar"
 	"fmt"
 	"net/url"
 	"os"
@@ -19,6 +18,7 @@ import (
 	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/logline"
 	"github.com/jaqx0r/mtail/internal/tailer/logstream"
+	"github.com/jaqx0r/mtail/internal/telemetry"
 	"github.com/jaqx0r/mtail/internal/waker"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -27,7 +27,7 @@ import (
 
 // logCount records the number of logs that are being tailed.
 var (
-	logCount     = expvar.NewInt("log_count")
+	logCount     = telemetry.NewGauge("log_count", "Number of logs currently being tailed.")
 	tailerTracer = otel.Tracer("github.com/jaqx0r/mtail/internal/tailer")
 )
 

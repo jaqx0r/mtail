@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"io"
 	"net/http"
+	"strconv"
 
 	"github.com/jaqx0r/mtail/internal/runtime/vm"
 )
@@ -70,17 +71,17 @@ func (r *Runtime) WriteStatusHTML(w io.Writer) error {
 		make(map[string]string),
 	}
 	for name := range r.programErrors {
-		if ProgLoadErrors.Get(name) != nil {
-			data.Loaderrors[name] = ProgLoadErrors.Get(name).String()
+		if v := ProgLoadErrors.Get(name); v != 0 {
+			data.Loaderrors[name] = strconv.FormatInt(v, 10)
 		}
-		if ProgLoads.Get(name) != nil {
-			data.Loadsuccess[name] = ProgLoads.Get(name).String()
+		if v := ProgLoads.Get(name); v != 0 {
+			data.Loadsuccess[name] = strconv.FormatInt(v, 10)
 		}
-		if ProgUnloads.Get(name) != nil {
-			data.Unloads[name] = ProgUnloads.Get(name).String()
+		if v := ProgUnloads.Get(name); v != 0 {
+			data.Unloads[name] = strconv.FormatInt(v, 10)
 		}
-		if vm.ProgRuntimeErrors.Get(name) != nil {
-			data.RuntimeErrors[name] = vm.ProgRuntimeErrors.Get(name).String()
+		if v := vm.ProgRuntimeErrors.Get(name); v != 0 {
+			data.RuntimeErrors[name] = strconv.FormatInt(v, 10)
 		}
 		r.handleMu.RLock()
 		if h, ok := r.handles[name]; ok {

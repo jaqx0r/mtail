@@ -13,6 +13,7 @@ import (
 
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/metrics/datum"
+	"github.com/jaqx0r/mtail/internal/telemetry"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc"
@@ -278,6 +279,9 @@ func (e *Exporter) InitOtel(ctx context.Context) error {
 	reader := metric.NewPeriodicReader(otlpexp, metric.WithInterval(e.pushInterval), metric.WithProducer(e))
 	meterProvider := metric.NewMeterProvider(metric.WithReader(reader), metric.WithResource(res))
 	otel.SetMeterProvider(meterProvider)
+	if _, err := telemetry.RegisterOTel(meterProvider.Meter("github.com/jaqx0r/mtail")); err != nil {
+		return err
+	}
 
 	e.wg.Add(1)
 	// Shut down the otel meter provider at exit

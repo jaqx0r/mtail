@@ -4,13 +4,13 @@
 package exporter
 
 import (
-	"expvar"
 	"flag"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/jaqx0r/mtail/internal/metrics"
+	"github.com/jaqx0r/mtail/internal/telemetry"
 )
 
 const (
@@ -24,8 +24,8 @@ var (
 	collectdPrefix = flag.String("collectd_prefix", "",
 		"Prefix to use for collectd metrics.")
 
-	collectdExportTotal   = expvar.NewInt("collectd_export_total")
-	collectdExportSuccess = expvar.NewInt("collectd_export_success")
+	collectdExportTotal   = telemetry.NewCounter("collectd_export_total", "Total number of collectd metric export attempts.")
+	collectdExportSuccess = telemetry.NewCounter("collectd_export_success", "Total number of successful collectd metric exports.")
 )
 
 // metricToCollectd encodes the metric data in the collectd text protocol format.  The

@@ -23,8 +23,8 @@ func TestPollLogPathPatterns(t *testing.T) {
 	m, stopM := mtail.TestStartServer(t, 1, 0, mtail.LogPathPatterns(logDir+"/files/*/log/*log"))
 	defer stopM()
 
-	logCountCheck := m.ExpectExpvarDeltaWithDeadline("log_count", 1)
-	lineCountCheck := m.ExpectExpvarDeltaWithDeadline("lines_total", 1)
+	logCountCheck := m.ExpectTelemetryDeltaWithDeadline("log_count", 1)
+	lineCountCheck := m.ExpectTelemetryDeltaWithDeadline("lines_total", 1)
 
 	logFile := filepath.Join(logDir, "files", "a", "log", "a.log")
 	testutil.FatalIfErr(t, os.MkdirAll(filepath.Dir(logFile), 0o700))

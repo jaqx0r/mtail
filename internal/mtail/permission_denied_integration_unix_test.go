@@ -39,7 +39,7 @@ func TestPermissionDeniedOnLog(t *testing.T) {
 	m, stopM := mtail.TestStartServer(t, 1, 0, mtail.ProgramPath(progDir), mtail.LogPathPatterns(logDir+"/log"))
 	defer stopM()
 
-	errorsTotalCheck := m.ExpectMapExpvarDeltaWithDeadline("log_errors_total", logFile, 1)
+	errorsTotalCheck := m.ExpectMapTelemetryDeltaWithDeadline("log_errors_total", logFile, 1)
 
 	f, err := os.OpenFile(logFile, os.O_CREATE, 0)
 	testutil.FatalIfErr(t, err)

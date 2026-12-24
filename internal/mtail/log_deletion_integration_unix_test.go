@@ -28,8 +28,8 @@ func TestLogDeletion(t *testing.T) {
 	m, stopM := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(logFilepath))
 	defer stopM()
 
-	logCloseCheck := m.ExpectMapExpvarDeltaWithDeadline("log_closes_total", logFilepath, 1)
-	logCountCheck := m.ExpectExpvarDeltaWithDeadline("log_count", -1)
+	logCloseCheck := m.ExpectMapTelemetryDeltaWithDeadline("log_closes_total", logFilepath, 1)
+	logCountCheck := m.ExpectTelemetryDeltaWithDeadline("log_count", -1)
 
 	m.AwakenPatternPollers(1, 1)
 	m.AwakenLogStreams(1, 1) // Force read to EOF

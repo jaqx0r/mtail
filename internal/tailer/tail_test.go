@@ -187,7 +187,7 @@ func TestTailerUnreadableFile(t *testing.T) {
 	testutil.FatalIfErr(t, ta.AddPattern(brokenlog))
 	testutil.FatalIfErr(t, ta.AddPattern(goodlog))
 
-	logCountCheck := testutil.ExpectExpvarDeltaWithDeadline(t, "log_count", 1)
+	logCountCheck := testutil.ExpectTelemetryDeltaWithDeadline(t, "log_count", 1)
 
 	glog.Info("create logs")
 	testutil.FatalIfErr(t, os.Symlink("/nonexistent", brokenlog))

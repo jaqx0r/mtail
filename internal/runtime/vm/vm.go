@@ -8,7 +8,6 @@ package vm
 import (
 	"bytes"
 	"context"
-	"expvar"
 	"fmt"
 	"math"
 	"regexp"
@@ -25,6 +24,7 @@ import (
 	"github.com/jaqx0r/mtail/internal/metrics/datum"
 	"github.com/jaqx0r/mtail/internal/runtime/code"
 	"github.com/jaqx0r/mtail/internal/runtime/ipset"
+	"github.com/jaqx0r/mtail/internal/telemetry"
 	"github.com/pkg/errors"
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -57,7 +57,7 @@ func (c *timeParseCache) Add(key string, val time.Time) {
 }
 
 var (
-	ProgRuntimeErrors = expvar.NewMap("prog_runtime_errors_total")
+	ProgRuntimeErrors = telemetry.NewLabeledCounter("prog_runtime_errors_total", "Number of errors encountered when executing programs per source filename.", "prog")
 
 	LineProcessingDurations = prometheus.NewHistogramVec(prometheus.HistogramOpts{
 		Namespace: "mtail",

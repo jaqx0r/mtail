@@ -18,6 +18,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/logline",
+        "//internal/telemetry",
         "//internal/waker",
         "@com_github_golang_glog//:glog",
         "@io_opentelemetry_go_otel//:otel",

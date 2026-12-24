@@ -4,12 +4,12 @@
 package exporter
 
 import (
-	"expvar"
 	"flag"
 	"fmt"
 	"time"
 
 	"github.com/jaqx0r/mtail/internal/metrics"
+	"github.com/jaqx0r/mtail/internal/telemetry"
 )
 
 var (
@@ -18,8 +18,8 @@ var (
 	statsdPrefix = flag.String("statsd_prefix", "",
 		"Prefix to use for statsd metrics.")
 
-	statsdExportTotal   = expvar.NewInt("statsd_export_total")
-	statsdExportSuccess = expvar.NewInt("statsd_export_success")
+	statsdExportTotal   = telemetry.NewCounter("statsd_export_total", "Total number of statsd metric export attempts.")
+	statsdExportSuccess = telemetry.NewCounter("statsd_export_success", "Total number of successful statsd metric exports.")
 )
 
 // metricToStatsd encodes a metric in the statsd text protocol format.  The

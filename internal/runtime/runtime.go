@@ -10,7 +10,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"expvar"
 	"io"
 	"os"
 	"os/signal"
@@ -25,6 +24,7 @@ import (
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler"
 	"github.com/jaqx0r/mtail/internal/runtime/vm"
+	"github.com/jaqx0r/mtail/internal/telemetry"
 	"github.com/pkg/errors"
 	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel"
@@ -36,15 +36,15 @@ var runtimeTracer = otel.Tracer("github.com/jaqx0r/mtail/internal/runtime")
 
 var (
 	// LineCount counts the number of lines received by the program loader.
-	LineCount = expvar.NewInt("lines_total")
-	// ProgLinesCount counts the number of lines read by a program
-	ProgLinesCount = expvar.NewMap("prog_lines_total")
+	LineCount = telemetry.NewCounter("lines_total", "Number of lines received by the program loader.")
+	// ProgLinesCount counts the number of lines read by a program.
+	ProgLinesCount = telemetry.NewLabeledCounter("prog_lines_total", "Number of lines read per program.", "prog")
 	// ProgLoads counts the number of program load events.
-	ProgLoads = expvar.NewMap("prog_loads_total")
+	ProgLoads = telemetry.NewLabeledCounter("prog_loads_total", "Number of program load events by program source filename.", "prog")
 	// ProgUnloads counts the number of program unload events.
-	ProgUnloads = expvar.NewMap("prog_unloads_total")
+	ProgUnloads = telemetry.NewLabeledCounter("prog_unloads_total", "Number of program unload events by program source filename.", "prog")
 	// ProgLoadErrors counts the number of program load errors.
-	ProgLoadErrors = expvar.NewMap("prog_load_errors_total")
+	ProgLoadErrors = telemetry.NewLabeledCounter("prog_load_errors_total", "Number of errors encountered when loading per program source filename.", "prog")
 )
 
 const (

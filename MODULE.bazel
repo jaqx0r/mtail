@@ -42,6 +42,7 @@ use_repo(
     "io_opentelemetry_go_otel",
     "io_opentelemetry_go_otel_exporters_otlp_otlpmetric_otlpmetricgrpc",
     "io_opentelemetry_go_otel_exporters_otlp_otlptrace_otlptracegrpc",
+    "io_opentelemetry_go_otel_metric",
     "io_opentelemetry_go_otel_sdk",
     "io_opentelemetry_go_otel_sdk_metric",
     "org_golang_x_sys",
