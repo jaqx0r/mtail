@@ -14,7 +14,7 @@ import (
 
 func TestCounterAndLabeledCounter(t *testing.T) {
 	c := NewCounter("test_telemetry_counter", "test counter")
-	c.Set(0)
+	c.Reset()
 	c.Add(3)
 	if got := c.Value(); got != 3 {
 		t.Fatalf("Counter.Value() = %d, want 3", got)

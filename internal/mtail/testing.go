@@ -50,7 +50,7 @@ func TestMakeServer(tb testing.TB, patternWakers int, streamWakers int, options 
 	// Reset counters when running multiple tests.  Tests that use expvar
 	// helpers cannot be made parallel.
 	glog.Info("resetting counters")
-	telemetry.GetCounter("lines_total").Set(0)
+	telemetry.GetCounter("lines_total").Reset()
 	telemetry.GetGauge("log_count").Set(0)
 	telemetry.GetLabeledCounter("log_lines_total").Reset()
 	telemetry.GetLabeledCounter("log_opens_total").Reset()

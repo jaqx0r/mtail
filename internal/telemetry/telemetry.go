@@ -36,7 +36,7 @@ type Counter struct {
 }
 
 func (c *Counter) Add(delta int64) { c.v.Add(delta) }
-func (c *Counter) Set(val int64)   { c.v.Store(val) }
+func (c *Counter) Reset()          { c.v.Store(0) }
 func (c *Counter) Value() int64    { return c.v.Load() }
 func (c *Counter) String() string  { return strconv.FormatInt(c.v.Load(), 10) }
 
