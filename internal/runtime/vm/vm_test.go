@@ -610,14 +610,14 @@ func TestInstrs(t *testing.T) {
 				metrics.NewMetric("quux", "test", metrics.Gauge, metrics.Float))
 			obj := &code.Object{Regexps: tc.re, Strings: tc.str, Metrics: m, Program: []code.Instr{tc.i}}
 			v := New(tc.name, obj, nil)
-			v.t = new(thread)
+			v.t = thread{}
 			v.t.stack = make([]interface{}, 0)
 			for _, item := range tc.reversedStack {
 				v.t.Push(item)
 			}
 			v.t.matches = make([]matchResult, len(obj.Regexps))
 			v.input = logline.New(context.Background(), testFilename, logline.GetHash(testFilename), "aaaab")
-			v.execute(v.t, tc.i)
+			v.execute(&v.t, tc.i)
 			if v.terminate {
 				t.Fatalf("Execution failed, see info log.")
 			}
@@ -626,7 +626,7 @@ func TestInstrs(t *testing.T) {
 
 			tc.expectedThread.stack = tc.expectedStack
 
-			testutil.ExpectNoDiff(t, &tc.expectedThread, v.t, testutil.AllowUnexported(thread{}), testutil.AllowUnexported(matchResult{}))
+			testutil.ExpectNoDiff(t, &tc.expectedThread, &v.t, testutil.AllowUnexported(thread{}), testutil.AllowUnexported(matchResult{}))
 		})
 	}
 }
@@ -635,7 +635,7 @@ func TestInstrs(t *testing.T) {
 func makeVM(i code.Instr, m []*metrics.Metric) *VM {
 	obj := &code.Object{Metrics: m, Program: []code.Instr{i}}
 	v := New("test", obj, nil)
-	v.t = new(thread)
+	v.t = thread{}
 	v.t.stack = make([]interface{}, 0)
 	v.t.matches = make([]matchResult, 0)
 	v.t.keysBuf = make([]string, 64)
@@ -773,8 +773,8 @@ func TestDatumSetInstrs(t *testing.T) {
 			v := makeVM(test.i, m)
 			d, err := m[test.d].GetDatum()
 			testutil.FatalIfErr(t, err)
-			test.setup(v.t, d)
-			v.execute(v.t, v.prog[0])
+			test.setup(&v.t, d)
+			v.execute(&v.t, v.prog[0])
 			if v.terminate {
 				t.Fatalf("Execution failed, see INFO log.")
 			}
@@ -829,14 +829,14 @@ func TestStrptimeEnv(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			obj := &code.Object{Program: []code.Instr{{Opcode: code.Strptime, Operand: 0, SourceLine: 0}}}
 			v := New("strptimeenv", obj, tc.env)
-			v.t = new(thread)
+			v.t = thread{}
 			v.t.stack = make([]interface{}, 0)
 
 			for range 2 {
 				v.terminate = false
 				v.t.Push("2012/01/18 06:25:00")
 				v.t.Push("2006/01/02 15:04:05")
-				v.execute(v.t, obj.Program[0])
+				v.execute(&v.t, obj.Program[0])
 				if v.terminate != tc.wantTerm {
 					t.Fatalf("terminate = %v, want %v", v.terminate, tc.wantTerm)
 				}
@@ -870,7 +870,7 @@ func TestDatumFetchInstrs(t *testing.T) {
 		testutil.FatalIfErr(t, err)
 		datum.SetInt(d, 37, time.Now())
 		v.t.Push(d)
-		v.execute(v.t, v.prog[0])
+		v.execute(&v.t, v.prog[0])
 		if v.terminate {
 			t.Fatalf("Execution failed, see info log.")
 		}
@@ -890,7 +890,7 @@ func TestDatumFetchInstrs(t *testing.T) {
 		testutil.FatalIfErr(t, err)
 		datum.SetFloat(d, 12.1, time.Now())
 		v.t.Push(d)
-		v.execute(v.t, v.prog[0])
+		v.execute(&v.t, v.prog[0])
 		if v.terminate {
 			t.Fatalf("Execution failed, see info log.")
 		}
@@ -910,7 +910,7 @@ func TestDatumFetchInstrs(t *testing.T) {
 		testutil.FatalIfErr(t, err)
 		datum.SetString(d, "aba", time.Now())
 		v.t.Push(d)
-		v.execute(v.t, v.prog[0])
+		v.execute(&v.t, v.prog[0])
 		if v.terminate {
 			t.Fatalf("Execution failed, see info log.")
 		}
@@ -937,7 +937,7 @@ func TestDeleteInstrs(t *testing.T) {
 	v.t.Push(time.Hour)
 	v.t.Push("z")
 	v.t.Push(m[0])
-	v.execute(v.t, v.prog[0])
+	v.execute(&v.t, v.prog[0])
 	if v.terminate {
 		t.Fatal("execution failed, see info log")
 	}
@@ -954,7 +954,7 @@ func TestTimestampInstr(t *testing.T) {
 	var m []*metrics.Metric
 	now := time.Now().UTC()
 	v := makeVM(code.Instr{Opcode: code.Timestamp, Operand: nil, SourceLine: 0}, m)
-	v.execute(v.t, v.prog[0])
+	v.execute(&v.t, v.prog[0])
 	if v.terminate {
 		t.Fatal("execution failed, see info log")
 	}
@@ -965,7 +965,7 @@ func TestTimestampInstr(t *testing.T) {
 
 	newT := time.Unix(37, 0).UTC()
 	v.t.time = newT
-	v.execute(v.t, v.prog[0])
+	v.execute(&v.t, v.prog[0])
 
 	if v.terminate {
 		t.Fatal("execution failed, see info log")
@@ -1041,8 +1041,14 @@ func TestProcessLogLineClearsInput(t *testing.T) {
 	if v.input != nil {
 		t.Error("v.input was not cleared after ProcessLogLine returned")
 	}
-	if v.t != nil {
-		t.Error("v.t was not cleared after ProcessLogLine returned")
+	if v.t.pc != 0 {
+		t.Errorf("v.t.pc = %d, want 0 after ProcessLogLine returned", v.t.pc)
+	}
+	if v.t.matched {
+		t.Error("v.t.matched was not cleared after ProcessLogLine returned")
+	}
+	if len(v.t.stack) != 0 {
+		t.Errorf("len(v.t.stack) = %d, want 0 after ProcessLogLine returned", len(v.t.stack))
 	}
 }
 
@@ -1107,7 +1113,7 @@ func TestIPMatchInstr(t *testing.T) {
 			v := makeVM(i, nil)
 			v.ipsets = []*ipset.IPSet{set}
 			v.t.Push(tc.input)
-			v.execute(v.t, i)
+			v.execute(&v.t, i)
 			if v.terminate {
 				t.Fatalf("Execution failed: %s", v.RuntimeErrorString())
 			}
@@ -1161,7 +1167,7 @@ func TestStrptimeCaprefBounds(t *testing.T) {
 			v.t.Push(tc.reIndex)
 			v.t.Push(tc.capIndex)
 			v.t.Push(time.RFC3339)
-			v.execute(v.t, i)
+			v.execute(&v.t, i)
 			if !v.terminate {
 				t.Fatalf("expected runtime error containing %q, got none", tc.errContains)
 			}
@@ -1298,7 +1304,7 @@ func TestDloadAllocsHit(t *testing.T) {
 		v.t.Push(method)
 		v.t.Push(path)
 		v.t.Push(metric)
-		v.execute(v.t, i)
+		v.execute(&v.t, i)
 		_ = v.t.Pop()
 	})
 	// Remaining 2 allocs come from buildLabelValueKey in Metric.FindLabelValueOrNil.
@@ -1323,7 +1329,7 @@ func BenchmarkDloadHit(b *testing.B) {
 		v.t.Push(method)
 		v.t.Push(path)
 		v.t.Push(metric)
-		v.execute(v.t, i)
+		v.execute(&v.t, i)
 		_ = v.t.Pop()
 	}
 }
@@ -1351,7 +1357,30 @@ func BenchmarkDloadMiss(b *testing.B) {
 		v.t.Push(method)
 		v.t.Push(paths[n%batch])
 		v.t.Push(metric)
-		v.execute(v.t, i)
+		v.execute(&v.t, i)
 		_ = v.t.Pop()
+	}
+}
+
+func BenchmarkProcessLogLine(b *testing.B) {
+	re := regexp.MustCompile(`(\w+)`)
+	m := []*metrics.Metric{metrics.NewMetric("lines", "tst", metrics.Counter, metrics.Int)}
+	obj := &code.Object{
+		Regexps: []*regexp.Regexp{re},
+		Metrics: m,
+		Program: []code.Instr{
+			{Opcode: code.Match, Operand: 0, SourceLine: 0},
+			{Opcode: code.Mload, Operand: 0, SourceLine: 0},
+			{Opcode: code.Dload, Operand: 0, SourceLine: 0},
+			{Opcode: code.Inc, Operand: nil, SourceLine: 0},
+		},
+	}
+	v := New("bench", obj, nil)
+	ctx := context.Background()
+	line := logline.New(ctx, "test", 0, "hello world")
+	b.ReportAllocs()
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		v.ProcessLogLine(ctx, line)
 	}
 }

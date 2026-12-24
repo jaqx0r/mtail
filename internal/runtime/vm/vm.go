@@ -129,9 +129,7 @@ type VM struct {
 
 	timeMemos timeParseCache // memo of time string parse results
 
-	threadPool sync.Pool // pool of re-used thread structs
-
-	t *thread // Current thread of execution
+	t thread // Pre-allocated thread of execution
 
 	input *logline.LogLine // Log line input to this round of execution.
 
@@ -165,7 +163,7 @@ func (v *VM) errorf(format string, args ...interface{}) {
 	ProgRuntimeErrors.Add(v.name, 1)
 	v.runtimeErrorMu.Lock()
 	v.runtimeError = fmt.Sprintf(format+"\n", args...)
-	if v.t != nil && v.t.pc > 0 && v.t.pc <= len(v.prog) {
+	if v.t.pc > 0 && v.t.pc <= len(v.prog) {
 		i := v.prog[v.t.pc-1]
 		v.runtimeError += fmt.Sprintf(
 			"Error occurred at instruction %d {%s, %v}, originating in %s at line %d\n",
@@ -187,15 +185,11 @@ func (v *VM) errorf(format string, args ...interface{}) {
 		glog.Infof("Name: %s", v.name)
 		glog.Infof("Input: %#v", v.input)
 		glog.Infof("Thread:")
-		if v.t != nil {
-			glog.Infof(" PC %v", v.t.pc-1)
-			glog.Infof(" Matched %v", v.t.matched)
-			glog.Infof(" Matches %v", v.t.matches)
-			glog.Infof(" Timestamp %v", v.t.time)
-			glog.Infof(" Stack %v", v.t.stack)
-		} else {
-			glog.Infof(" (nil thread)")
-		}
+		glog.Infof(" PC %v", v.t.pc-1)
+		glog.Infof(" Matched %v", v.t.matched)
+		glog.Infof(" Matches %v", v.t.matches)
+		glog.Infof(" Timestamp %v", v.t.time)
+		glog.Infof(" Stack %v", v.t.stack)
 		glog.Infof(v.DumpByteCode())
 	}
 	if v.trace != nil {
@@ -1070,19 +1064,14 @@ func (v *VM) ProcessLogLine(_ context.Context, line *logline.LogLine) {
 	}()
 	defer func() {
 		v.input = nil
-		if v.t != nil {
-			v.t.pc = 0
-			v.t.matched = false
-			v.t.time = time.Time{}
-			v.t.stack = v.t.stack[:0]
-			for i := range v.t.matches {
-				v.t.matches[i] = matchResult{}
-			}
-			v.threadPool.Put(v.t)
-			v.t = nil
-		}
+		v.t.pc = 0
+		v.t.matched = false
+		v.t.time = time.Time{}
+		clear(v.t.stack)
+		v.t.stack = v.t.stack[:0]
+		clear(v.t.matches)
+		clear(v.t.keysBuf)
 	}()
-	v.t = v.threadPool.Get().(*thread)
 	v.input = line
 	var instructionsRun int
 	for {
@@ -1099,7 +1088,7 @@ func (v *VM) ProcessLogLine(_ context.Context, line *logline.LogLine) {
 		}
 		i := v.prog[v.t.pc]
 		v.t.pc++
-		v.execute(v.t, i)
+		v.execute(&v.t, i)
 		if v.terminate {
 			v.terminate = false
 			return
@@ -1138,14 +1127,10 @@ func New(name string, obj *code.Object, env Env, opts ...Option) *VM {
 		initProg:  obj.InitProgram,
 		timeMemos: timeParseCache{entries: make(map[string]time.Time, timeParseCacheSize)},
 		env:       env,
-		threadPool: sync.Pool{
-			New: func() any {
-				return &thread{
-					matches: make([]matchResult, len(obj.Regexps)),
-					stack:   make([]interface{}, 0),
-					keysBuf: make([]string, obj.MaxDimensions),
-				}
-			},
+		t: thread{
+			matches: make([]matchResult, len(obj.Regexps)),
+			stack:   make([]interface{}, 0),
+			keysBuf: make([]string, obj.MaxDimensions),
 		},
 	}
 	for _, opt := range opts {
@@ -1157,36 +1142,31 @@ func New(name string, obj *code.Object, env Env, opts ...Option) *VM {
 		v.prog = obj.InitProgram
 		// Set a dummy input so errorf() can safely reference v.input.Filename and v.input.Line.
 		v.input = &logline.LogLine{Filename: v.name, Line: "<init>"}
-		initT := &thread{
-			matches: make([]matchResult, len(obj.Regexps)),
-			stack:   make([]interface{}, 0),
-			keysBuf: make([]string, obj.MaxDimensions),
-		}
-		v.t = initT
 		var initInstructionsRun int
-		for initT.pc = 0; initT.pc < len(v.prog); {
+		for v.t.pc = 0; v.t.pc < len(v.prog); {
 			initInstructionsRun++
 			if initInstructionsRun > 512 {
 				v.errorf("exceeded maximum instruction count (512) in init program")
 				break
 			}
-			i := v.prog[initT.pc]
-			initT.pc++
-			v.execute(initT, i)
+			i := v.prog[v.t.pc]
+			v.t.pc++
+			v.execute(&v.t, i)
 			if v.terminate {
 				v.terminate = false
 				break
 			}
 		}
-		initT.pc = 0
-		initT.matched = false
-		initT.time = time.Time{}
-		initT.stack = initT.stack[:0]
-		// Do not put initT back into threadPool to avoid race conditions or pool corruption during concurrent VM creation/execution.
+		v.t.pc = 0
+		v.t.matched = false
+		v.t.time = time.Time{}
+		clear(v.t.stack)
+		v.t.stack = v.t.stack[:0]
+		clear(v.t.matches)
+		clear(v.t.keysBuf)
 
 		v.prog = savedProg
 		v.input = nil
-		v.t = nil
 	}
 	return v
 }
