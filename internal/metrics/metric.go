@@ -248,7 +248,11 @@ func (m *Metric) GetDatum(labelvalues ...string) (d datum.Datum, err error) {
 			}
 			d = datum.NewBuckets(buckets)
 		}
-		lv := &LabelValue{Labels: labelvalues, Value: d}
+		labelsCopy := make([]string, len(labelvalues))
+		for i, s := range labelvalues {
+			labelsCopy[i] = strings.Clone(s)
+		}
+		lv := &LabelValue{Labels: labelsCopy, Value: d}
 		if err := m.AppendLabelValue(lv); err != nil {
 			return nil, err
 		}
