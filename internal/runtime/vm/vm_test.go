@@ -608,7 +608,7 @@ func TestInstrs(t *testing.T) {
 				metrics.NewMetric("bar", "test", metrics.Counter, metrics.Int),
 				metrics.NewMetric("quux", "test", metrics.Gauge, metrics.Float))
 			obj := &code.Object{Regexps: tc.re, Strings: tc.str, Metrics: m, Program: []code.Instr{tc.i}}
-			v := New(tc.name, obj, nil, false, false)
+			v := New(tc.name, obj, nil)
 			v.t = new(thread)
 			v.t.stack = make([]interface{}, 0)
 			for _, item := range tc.reversedStack {
@@ -633,7 +633,7 @@ func TestInstrs(t *testing.T) {
 // makeVM is a helper method for construction a single-instruction VM.
 func makeVM(i code.Instr, m []*metrics.Metric) *VM {
 	obj := &code.Object{Metrics: m, Program: []code.Instr{i}}
-	v := New("test", obj, nil, false, false)
+	v := New("test", obj, nil)
 	v.t = new(thread)
 	v.t.stack = make([]interface{}, 0)
 	v.t.matches = make([]matchResult, 0)
@@ -827,7 +827,7 @@ func TestStrptimeEnv(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			obj := &code.Object{Program: []code.Instr{{Opcode: code.Strptime, Operand: 0, SourceLine: 0}}}
-			v := New("strptimeenv", obj, tc.env, false, false)
+			v := New("strptimeenv", obj, tc.env)
 			v.t = new(thread)
 			v.t.stack = make([]interface{}, 0)
 
@@ -998,7 +998,7 @@ func TestProcessLogLineDoesNotPinLargeCaptureGroup(t *testing.T) {
 		Regexps:       []*regexp.Regexp{re},
 		MaxDimensions: 1,
 	}
-	v := New("leaktest", obj, nil, false, false)
+	v := New("leaktest", obj, nil)
 
 	// Allocate a large log line (~200KB).  The regex `.(KEY).` matches
 	// "aKEYb" and captures "KEY".  Save the data pointer of the capture to
@@ -1033,7 +1033,7 @@ func TestProcessLogLineDoesNotPinLargeCaptureGroup(t *testing.T) {
 
 func TestProcessLogLineClearsInput(t *testing.T) {
 	obj := &code.Object{Program: []code.Instr{}} // empty program returns immediately
-	v := New("leaktest", obj, nil, false, false)
+	v := New("leaktest", obj, nil)
 	line := logline.New(context.Background(), "test", 0, "hello world")
 
 	v.ProcessLogLine(context.Background(), line)
@@ -1055,7 +1055,7 @@ func TestInitProgramError(t *testing.T) {
 			{Opcode: code.Idiv, SourceLine: 0},
 		},
 	}
-	v := New("inittest", obj, nil, false, false)
+	v := New("inittest", obj, nil)
 	// Even if v.terminate is reset to false, New() completed successfully without crashing (null pointer dereference).
 	if v == nil {
 		t.Errorf("Expected VM to be created")
@@ -1067,7 +1067,7 @@ func TestVMInstructionLimit(t *testing.T) {
 		{Opcode: code.Jmp, Operand: 0, SourceLine: 0},
 	}
 	obj := &code.Object{Program: prog}
-	v := New("limit_test", obj, nil, false, false)
+	v := New("limit_test", obj, nil)
 	v.ProcessLogLine(context.Background(), logline.New(context.Background(), "test", 0, "line"))
 	if !strings.Contains(v.RuntimeErrorString(), "exceeded maximum instruction count") {
 		t.Errorf("Expected instruction count limit error, got %q", v.RuntimeErrorString())

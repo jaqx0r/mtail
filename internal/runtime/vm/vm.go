@@ -1094,21 +1094,37 @@ func (v *VM) ProcessLogLine(_ context.Context, line *logline.LogLine) {
 	}
 }
 
-func New(name string, obj *code.Object, env Env, log bool, trace bool) *VM {
+// Option configures a VM.
+type Option func(*VM)
+
+// LogRuntimeErrors instructs the VM to emit runtime errors to the log.
+func LogRuntimeErrors() Option {
+	return func(v *VM) {
+		v.logRuntimeErrors = true
+	}
+}
+
+// TraceExecution instructs the VM to record program counters during execution.
+func TraceExecution() Option {
+	return func(v *VM) {
+		v.trace = make([]int, 0, len(v.prog))
+	}
+}
+
+func New(name string, obj *code.Object, env Env, opts ...Option) *VM {
 	if env == nil {
 		env = defaultEnv{}
 	}
 	v := &VM{
-		name:             name,
-		re:               obj.Regexps,
-		str:              obj.Strings,
-		ipsets:           obj.IPSets,
-		Metrics:          obj.Metrics,
-		prog:             obj.Program,
-		initProg:         obj.InitProgram,
-		timeMemos:        timeParseCache{max: 64, entries: make(map[string]time.Time)},
-		env:              env,
-		logRuntimeErrors: log,
+		name:      name,
+		re:        obj.Regexps,
+		str:       obj.Strings,
+		ipsets:    obj.IPSets,
+		Metrics:   obj.Metrics,
+		prog:      obj.Program,
+		initProg:  obj.InitProgram,
+		timeMemos: timeParseCache{max: 64, entries: make(map[string]time.Time)},
+		env:       env,
 		threadPool: sync.Pool{
 			New: func() any {
 				return &thread{
@@ -1119,8 +1135,8 @@ func New(name string, obj *code.Object, env Env, log bool, trace bool) *VM {
 			},
 		},
 	}
-	if trace {
-		v.trace = make([]int, 0, len(v.prog))
+	for _, opt := range opts {
+		opt(v)
 	}
 	// Execute the init program (from BEGIN blocks) at startup.
 	if len(obj.InitProgram) > 0 {
