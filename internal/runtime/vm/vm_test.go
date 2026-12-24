@@ -1384,3 +1384,38 @@ func BenchmarkProcessLogLine(b *testing.B) {
 		v.ProcessLogLine(ctx, line)
 	}
 }
+
+func BenchmarkProcessLogLineEmpty(b *testing.B) {
+	obj := &code.Object{
+		Regexps: make([]*regexp.Regexp, 4),
+		Program: []code.Instr{},
+	}
+	v := New("bench_empty", obj, nil)
+	ctx := context.Background()
+	line := logline.New(ctx, "test", 0, "hello world")
+	b.ReportAllocs()
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		v.ProcessLogLine(ctx, line)
+	}
+}
+
+func BenchmarkProcessLogLineEmptyAfterGC(b *testing.B) {
+	obj := &code.Object{
+		Regexps: make([]*regexp.Regexp, 4),
+		Program: []code.Instr{},
+	}
+	v := New("bench_gc", obj, nil)
+	ctx := context.Background()
+	line := logline.New(ctx, "test", 0, "hello world")
+	b.ReportAllocs()
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		if n%100 == 0 {
+			b.StopTimer()
+			runtime.GC()
+			b.StartTimer()
+		}
+		v.ProcessLogLine(ctx, line)
+	}
+}
