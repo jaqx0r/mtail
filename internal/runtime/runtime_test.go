@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/logline"
@@ -269,6 +270,88 @@ func TestProgzHandlerEscaping(t *testing.T) {
 			testutil.ExpectNoDiff(t, http.StatusOK, progRes.StatusCode)
 			testutil.ExpectNoDiff(t, "text/plain; charset=utf-8", progRes.Header.Get("Content-Type"))
 			testutil.ExpectNoDiff(t, "nosniff", progRes.Header.Get("X-Content-Type-Options"))
+		})
+	}
+}
+
+func TestRuntimeParseTime(t *testing.T) {
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Skip("Skipping, timezone database not available:", err)
+	}
+
+	nowUTCYear := time.Now().Year()
+	nowBerlinYear := time.Now().In(berlin).Year()
+
+	tests := []struct {
+		name                 string
+		loc                  *time.Location
+		syslogUseCurrentYear bool
+		layout               string
+		value                string
+		want                 time.Time
+		wantErr              bool
+	}{
+		{
+			name:   "with timezone",
+			loc:    berlin,
+			layout: "2006/01/02 15:04:05",
+			value:  "2012/01/18 06:25:00",
+			want:   time.Date(2012, 1, 18, 6, 25, 0, 0, berlin),
+		},
+		{
+			name:   "without timezone",
+			layout: "2006/01/02 15:04:05",
+			value:  "2012/01/18 06:25:00",
+			want:   time.Date(2012, 1, 18, 6, 25, 0, 0, time.UTC),
+		},
+		{
+			name:                 "yearless syslog with current year",
+			syslogUseCurrentYear: true,
+			layout:               "Jan _2 15:04:05",
+			value:                "Jan  2 03:04:05",
+			want:                 time.Date(nowUTCYear, time.January, 2, 3, 4, 5, 0, time.UTC),
+		},
+		{
+			name:                 "yearless syslog with current year and timezone",
+			loc:                  berlin,
+			syslogUseCurrentYear: true,
+			layout:               "Jan _2 15:04:05",
+			value:                "Jan  2 03:04:05",
+			want:                 time.Date(nowBerlinYear, time.January, 2, 3, 4, 5, 0, berlin),
+		},
+		{
+			name:                 "yearless syslog disabled",
+			syslogUseCurrentYear: false,
+			layout:               "Jan _2 15:04:05",
+			value:                "Jan  2 03:04:05",
+			want:                 time.Date(0, time.January, 2, 3, 4, 5, 0, time.UTC),
+		},
+		{
+			name:    "invalid timestamp",
+			layout:  "2006/01/02 15:04:05",
+			value:   "not-a-timestamp",
+			wantErr: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &Runtime{
+				overrideLocation:     tc.loc,
+				syslogUseCurrentYear: tc.syslogUseCurrentYear,
+			}
+			got, err := r.ParseTime(tc.layout, tc.value)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("ParseTime(%q, %q) = %v, nil; want error", tc.layout, tc.value, got)
+				}
+				return
+			}
+			testutil.FatalIfErr(t, err)
+			if !got.Equal(tc.want) || got.Location().String() != tc.want.Location().String() {
+				t.Errorf("ParseTime(%q, %q) = %v (%s), want %v (%s)", tc.layout, tc.value, got, got.Location(), tc.want, tc.want.Location())
+			}
 		})
 	}
 }

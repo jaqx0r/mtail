@@ -166,7 +166,7 @@ func (r *Runtime) CompileAndRun(name string, input io.Reader) error {
 		ProgLoadErrors.Add(name, 1)
 		return errors.Errorf("internal error: compilation failed for %s: no program returned, but no errors", name)
 	}
-	v := vm.New(name, obj, r.syslogUseCurrentYear, r.overrideLocation, r.logRuntimeErrors, r.trace)
+	v := vm.New(name, obj, r, r.logRuntimeErrors, r.trace)
 
 	if r.dumpBytecode {
 		glog.Info("Dumping program objects and bytecode\n", v.DumpByteCode())
@@ -241,11 +241,11 @@ type Runtime struct {
 	programErrorMu sync.RWMutex     // guards access to programErrors
 	programErrors  map[string]error // errors from the last compile attempt of the program
 
-	overrideLocation     *time.Location // Instructs the vm to override the timezone with the specified zone.
+	overrideLocation     *time.Location // Override local timezone with the specified zone when parsing timestamps.
 	compileOnly          bool           // Only compile programs and report errors, do not load VMs.
 	errorsAbort          bool           // Compiler errors abort the loader.
 	dumpBytecode         bool           // Instructs the loader to dump to stdout the compiled program after compilation.
-	syslogUseCurrentYear bool           // Instructs the VM to overwrite zero years with the current year in a strptime instruction.
+	syslogUseCurrentYear bool           // Overwrite zero years with the current year when parsing timestamps.
 	omitMetricSource     bool
 	logRuntimeErrors     bool // Instruct the VM to emit runtime errors to the log.
 	trace                bool // Trace execution of each VM.
@@ -373,4 +373,31 @@ func (r *Runtime) UnloadProgram(pathname string) {
 	close(r.handles[name].lines)
 	delete(r.handles, name)
 	ProgUnloads.Add(name, 1)
+}
+
+// ParseTime performs location- and syslog-year-aware timestamp parsing.
+func (r *Runtime) ParseTime(layout, value string) (time.Time, error) {
+	var (
+		tm  time.Time
+		err error
+	)
+	if r.overrideLocation != nil {
+		tm, err = time.ParseInLocation(layout, value, r.overrideLocation)
+	} else {
+		tm, err = time.Parse(layout, value)
+	}
+	if err != nil {
+		return time.Time{}, errors.Errorf("strptime (%v, %v, %v) failed: %s", layout, value, r.overrideLocation, err)
+	}
+	// Hack for yearless syslog.
+	if tm.Year() == 0 && r.syslogUseCurrentYear {
+		// No .UTC() as we use local time to match the local log.
+		now := time.Now()
+		// unless there's a timezone
+		if r.overrideLocation != nil {
+			now = now.In(r.overrideLocation)
+		}
+		tm = tm.AddDate(now.Year(), 0, 0)
+	}
+	return tm, nil
 }

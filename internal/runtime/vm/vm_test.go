@@ -5,6 +5,7 @@ package vm
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"runtime"
 	"strings"
@@ -607,7 +608,7 @@ func TestInstrs(t *testing.T) {
 				metrics.NewMetric("bar", "test", metrics.Counter, metrics.Int),
 				metrics.NewMetric("quux", "test", metrics.Gauge, metrics.Float))
 			obj := &code.Object{Regexps: tc.re, Strings: tc.str, Metrics: m, Program: []code.Instr{tc.i}}
-			v := New(tc.name, obj, true, nil, false, false)
+			v := New(tc.name, obj, nil, false, false)
 			v.t = new(thread)
 			v.t.stack = make([]interface{}, 0)
 			for _, item := range tc.reversedStack {
@@ -632,7 +633,7 @@ func TestInstrs(t *testing.T) {
 // makeVM is a helper method for construction a single-instruction VM.
 func makeVM(i code.Instr, m []*metrics.Metric) *VM {
 	obj := &code.Object{Metrics: m, Program: []code.Instr{i}}
-	v := New("test", obj, true, nil, false, false)
+	v := New("test", obj, nil, false, false)
 	v.t = new(thread)
 	v.t.stack = make([]interface{}, 0)
 	v.t.matches = make([]matchResult, 0)
@@ -785,33 +786,71 @@ func TestDatumSetInstrs(t *testing.T) {
 	}
 }
 
-func TestStrptimeWithTimezone(t *testing.T) {
-	loc, err := time.LoadLocation("Europe/Berlin")
-	if err != nil {
-		t.Skip("Skipping, timezone database not available:", err)
-	}
-	obj := &code.Object{Program: []code.Instr{{Opcode: code.Strptime, Operand: 0, SourceLine: 0}}}
-	vm := New("strptimezone", obj, true, loc, false, false)
-	vm.t = new(thread)
-	vm.t.stack = make([]interface{}, 0)
-	vm.t.Push("2012/01/18 06:25:00")
-	vm.t.Push("2006/01/02 15:04:05")
-	vm.execute(vm.t, obj.Program[0])
-	if vm.t.time != time.Date(2012, 1, 18, 6, 25, 0, 0, loc) {
-		t.Errorf("Time didn't parse with location: %s received", vm.t.time)
-	}
+type stubEnv struct {
+	calls int
+	tm    time.Time
+	err   error
 }
 
-func TestStrptimeWithoutTimezone(t *testing.T) {
-	obj := &code.Object{Program: []code.Instr{{Opcode: code.Strptime, Operand: 0, SourceLine: 0}}}
-	vm := New("strptimezone", obj, true, nil, false, false)
-	vm.t = new(thread)
-	vm.t.stack = make([]interface{}, 0)
-	vm.t.Push("2012/01/18 06:25:00")
-	vm.t.Push("2006/01/02 15:04:05")
-	vm.execute(vm.t, obj.Program[0])
-	if vm.t.time != time.Date(2012, 1, 18, 6, 25, 0, 0, time.UTC) {
-		t.Errorf("Time didn't parse with location: %s received", vm.t.time)
+func (s *stubEnv) ParseTime(_, _ string) (time.Time, error) {
+	s.calls++
+	return s.tm, s.err
+}
+
+func TestStrptimeEnv(t *testing.T) {
+	wantTime := time.Date(2012, 1, 18, 6, 25, 0, 0, time.UTC)
+	parseErr := errors.New("parse failed")
+
+	tests := []struct {
+		name      string
+		env       *stubEnv
+		wantTime  time.Time
+		wantCalls int
+		wantTerm  bool
+	}{
+		{
+			name:      "caches successful parse",
+			env:       &stubEnv{tm: wantTime},
+			wantTime:  wantTime,
+			wantCalls: 1,
+			wantTerm:  false,
+		},
+		{
+			name:      "does not cache failed parse",
+			env:       &stubEnv{err: parseErr},
+			wantTime:  time.Time{},
+			wantCalls: 2,
+			wantTerm:  true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			obj := &code.Object{Program: []code.Instr{{Opcode: code.Strptime, Operand: 0, SourceLine: 0}}}
+			v := New("strptimeenv", obj, tc.env, false, false)
+			v.t = new(thread)
+			v.t.stack = make([]interface{}, 0)
+
+			for range 2 {
+				v.terminate = false
+				v.t.Push("2012/01/18 06:25:00")
+				v.t.Push("2006/01/02 15:04:05")
+				v.execute(v.t, obj.Program[0])
+				if v.terminate != tc.wantTerm {
+					t.Fatalf("terminate = %v, want %v", v.terminate, tc.wantTerm)
+				}
+				if v.t.time != tc.wantTime {
+					t.Errorf("time = %v, want %v", v.t.time, tc.wantTime)
+				}
+			}
+
+			if tc.env.calls != tc.wantCalls {
+				t.Errorf("ParseTime calls = %d, want %d", tc.env.calls, tc.wantCalls)
+			}
+			if tc.wantTerm && !strings.Contains(v.RuntimeErrorString(), parseErr.Error()) {
+				t.Errorf("RuntimeErrorString() = %q, want substring %q", v.RuntimeErrorString(), parseErr.Error())
+			}
+		})
 	}
 }
 
@@ -959,7 +998,7 @@ func TestProcessLogLineDoesNotPinLargeCaptureGroup(t *testing.T) {
 		Regexps:       []*regexp.Regexp{re},
 		MaxDimensions: 1,
 	}
-	v := New("leaktest", obj, true, nil, false, false)
+	v := New("leaktest", obj, nil, false, false)
 
 	// Allocate a large log line (~200KB).  The regex `.(KEY).` matches
 	// "aKEYb" and captures "KEY".  Save the data pointer of the capture to
@@ -994,7 +1033,7 @@ func TestProcessLogLineDoesNotPinLargeCaptureGroup(t *testing.T) {
 
 func TestProcessLogLineClearsInput(t *testing.T) {
 	obj := &code.Object{Program: []code.Instr{}} // empty program returns immediately
-	v := New("leaktest", obj, true, nil, false, false)
+	v := New("leaktest", obj, nil, false, false)
 	line := logline.New(context.Background(), "test", 0, "hello world")
 
 	v.ProcessLogLine(context.Background(), line)
@@ -1016,7 +1055,7 @@ func TestInitProgramError(t *testing.T) {
 			{Opcode: code.Idiv, SourceLine: 0},
 		},
 	}
-	v := New("inittest", obj, true, nil, false, false)
+	v := New("inittest", obj, nil, false, false)
 	// Even if v.terminate is reset to false, New() completed successfully without crashing (null pointer dereference).
 	if v == nil {
 		t.Errorf("Expected VM to be created")
@@ -1028,7 +1067,7 @@ func TestVMInstructionLimit(t *testing.T) {
 		{Opcode: code.Jmp, Operand: 0, SourceLine: 0},
 	}
 	obj := &code.Object{Program: prog}
-	v := New("limit_test", obj, true, nil, false, false)
+	v := New("limit_test", obj, nil, false, false)
 	v.ProcessLogLine(context.Background(), logline.New(context.Background(), "test", 0, "line"))
 	if !strings.Contains(v.RuntimeErrorString(), "exceeded maximum instruction count") {
 		t.Errorf("Expected instruction count limit error, got %q", v.RuntimeErrorString())

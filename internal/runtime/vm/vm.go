@@ -89,6 +89,21 @@ type thread struct {
 	keysBuf []string      // Pre-allocated buffer for dimension keys in Dload/Del/Expire.
 }
 
+// Env provides host runtime environment services to a VM.
+type Env interface {
+	ParseTime(layout, value string) (time.Time, error)
+}
+
+type defaultEnv struct{}
+
+func (defaultEnv) ParseTime(layout, value string) (time.Time, error) {
+	tm, err := time.Parse(layout, value)
+	if err != nil {
+		return time.Time{}, errors.Errorf("strptime (%v, %v, %v) failed: %s", layout, value, (*time.Location)(nil), err)
+	}
+	return tm, nil
+}
+
 // VM describes the virtual machine for each program.  It contains virtual
 // segments of the executable bytecode, constant data (string and regular
 // expressions), mutable state (metrics), and a stack for the current thread of
@@ -118,10 +133,9 @@ type VM struct {
 	runtimeErrorMu sync.RWMutex // protects runtimeError
 	runtimeError   string       // records the last runtime error from errorf()
 
-	logRuntimeErrors     bool           // Emit runtime errors to the log.
-	syslogUseCurrentYear bool           // Overwrite zero years with the current year in a strptime.
-	loc                  *time.Location // Override local timezone with provided, if not empty.
-	trace                []int          // Record program counter in program execution, for testing.
+	env              Env   // Host runtime environment.
+	logRuntimeErrors bool  // Emit runtime errors to the log.
+	trace            []int // Record program counter in program execution, for testing.
 }
 
 // Push a value onto the stack.
@@ -358,31 +372,6 @@ func compare(a, b interface{}, opnd int) (bool, error) {
 	}
 
 	return false, errors.Errorf("cannot compare %T %q with %T %q", a, a, b, b)
-}
-
-// ParseTime performs location and syslog-year aware timestamp parsing.
-func (v *VM) ParseTime(layout, value string) (tm time.Time) {
-	var err error
-	if v.loc != nil {
-		tm, err = time.ParseInLocation(layout, value, v.loc)
-	} else {
-		tm, err = time.Parse(layout, value)
-	}
-	if err != nil {
-		v.errorf("strptime (%v, %v, %v) failed: %s", layout, value, v.loc, err)
-		return
-	}
-	// Hack for yearless syslog.
-	if tm.Year() == 0 && v.syslogUseCurrentYear {
-		// No .UTC() as we use local time to match the local log.
-		now := time.Now()
-		// unless there's a timezone
-		if v.loc != nil {
-			now = now.In(v.loc)
-		}
-		tm = tm.AddDate(now.Year(), 0, 0)
-	}
-	return
 }
 
 // execute performs an instruction cycle in the VM. acting on the instruction
@@ -642,7 +631,11 @@ func (v *VM) execute(t *thread, i code.Instr) {
 			ts = m.captureGroup(s)
 		}
 		if cached, ok := v.timeMemos.Get(ts); !ok {
-			tm := v.ParseTime(layout, ts)
+			tm, err := v.env.ParseTime(layout, ts)
+			if err != nil {
+				v.errorf("%s", err)
+				return
+			}
 			v.timeMemos.Add(ts, tm)
 			t.time = tm
 		} else {
@@ -1101,19 +1094,21 @@ func (v *VM) ProcessLogLine(_ context.Context, line *logline.LogLine) {
 	}
 }
 
-func New(name string, obj *code.Object, syslogUseCurrentYear bool, loc *time.Location, log bool, trace bool) *VM {
+func New(name string, obj *code.Object, env Env, log bool, trace bool) *VM {
+	if env == nil {
+		env = defaultEnv{}
+	}
 	v := &VM{
-		name:                 name,
-		re:                   obj.Regexps,
-		str:                  obj.Strings,
-		ipsets:               obj.IPSets,
-		Metrics:              obj.Metrics,
-		prog:                 obj.Program,
-		initProg:             obj.InitProgram,
-		timeMemos:            timeParseCache{max: 64, entries: make(map[string]time.Time)},
-		syslogUseCurrentYear: syslogUseCurrentYear,
-		loc:                  loc,
-		logRuntimeErrors:     log,
+		name:             name,
+		re:               obj.Regexps,
+		str:              obj.Strings,
+		ipsets:           obj.IPSets,
+		Metrics:          obj.Metrics,
+		prog:             obj.Program,
+		initProg:         obj.InitProgram,
+		timeMemos:        timeParseCache{max: 64, entries: make(map[string]time.Time)},
+		env:              env,
+		logRuntimeErrors: log,
 		threadPool: sync.Pool{
 			New: func() any {
 				return &thread{
