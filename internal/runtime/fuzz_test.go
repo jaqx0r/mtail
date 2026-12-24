@@ -78,7 +78,7 @@ func FuzzE2E(f *testing.F) {
 			t.Log(err)
 			return
 		}
-		v := vm.New("fuzz", obj, false, nil, dumpDebug, dumpDebug)
+		v := vm.New("fuzz", obj, nil, dumpDebug, dumpDebug)
 		if dumpDebug {
 			t.Logf("%s\n", v.DumpByteCode())
 		}

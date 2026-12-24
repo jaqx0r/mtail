@@ -14,7 +14,7 @@ import (
 // Option configures a new program Runtime.
 type Option func(*Runtime) error
 
-// OverrideLocation sets the timezone location for the VM.
+// OverrideLocation sets the timezone location for the Runtime.
 func OverrideLocation(loc *time.Location) Option {
 	return func(r *Runtime) error {
 		r.overrideLocation = loc
@@ -62,7 +62,7 @@ func DumpBytecode() Option {
 	}
 }
 
-// SyslogUseCurrentYear instructs the VM to annotate yearless timestamps with the current year.
+// SyslogUseCurrentYear instructs the Runtime to annotate yearless timestamps with the current year.
 func SyslogUseCurrentYear() Option {
 	return func(r *Runtime) error {
 		r.syslogUseCurrentYear = true
