@@ -166,7 +166,7 @@ func (r *Runtime) CompileAndRun(name string, input io.Reader) error {
 		ProgLoadErrors.Add(name, 1)
 		return errors.Errorf("internal error: compilation failed for %s: no program returned, but no errors", name)
 	}
-	v := vm.New(name, obj, r, r.logRuntimeErrors, r.trace)
+	v := vm.New(name, obj, r, r.vmOpts...)
 
 	if r.dumpBytecode {
 		glog.Info("Dumping program objects and bytecode\n", v.DumpByteCode())
@@ -227,8 +227,9 @@ type Runtime struct {
 	ms  *metrics.Store        // pointer to metrics.Store to pass to compiler
 	reg prometheus.Registerer // plce to reg metrics
 
-	cOpts []compiler.Option // options for constructing `c`
-	c     *compiler.Compiler
+	cOpts  []compiler.Option // options for constructing `c`
+	c      *compiler.Compiler
+	vmOpts []vm.Option // options for constructing VMs
 
 	programPath string // Path that contains mtail programs.
 
@@ -247,8 +248,6 @@ type Runtime struct {
 	dumpBytecode         bool           // Instructs the loader to dump to stdout the compiled program after compilation.
 	syslogUseCurrentYear bool           // Overwrite zero years with the current year when parsing timestamps.
 	omitMetricSource     bool
-	logRuntimeErrors     bool // Instruct the VM to emit runtime errors to the log.
-	trace                bool // Trace execution of each VM.
 
 	signalQuit chan struct{} // When closed stops the signal handler goroutine.
 }

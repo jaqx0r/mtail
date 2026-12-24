@@ -106,14 +106,14 @@ func PrometheusRegisterer(reg prometheus.Registerer) Option {
 // LogRuntimeErrors instructs the VM to emit runtime errors into the log.
 func LogRuntimeErrors() Option {
 	return func(r *Runtime) error {
-		r.logRuntimeErrors = true
+		r.vmOpts = append(r.vmOpts, vm.LogRuntimeErrors())
 		return nil
 	}
 }
 
 func TraceExecution() Option {
 	return func(r *Runtime) error {
-		r.trace = true
+		r.vmOpts = append(r.vmOpts, vm.TraceExecution())
 		return nil
 	}
 }
