@@ -1282,3 +1282,76 @@ func BenchmarkTimeParseCacheAdd(b *testing.B) {
 		c.Add(keys[i%len(keys)], ts)
 	}
 }
+
+func TestDloadAllocsHit(t *testing.T) {
+	m := metrics.NewMetric("hits", "tst", metrics.Counter, metrics.Int, "method", "path")
+	i := code.Instr{Opcode: code.Dload, Operand: 2, SourceLine: 0}
+	v := makeVM(i, []*metrics.Metric{m})
+	// Prime the series so subsequent Dload calls hit an existing LabelValue.
+	if _, err := m.GetDatum("GET", "/index.html"); err != nil {
+		t.Fatal(err)
+	}
+	var method any = "GET"
+	var path any = "/index.html"
+	var metric any = m
+	allocs := testing.AllocsPerRun(100, func() {
+		v.t.Push(method)
+		v.t.Push(path)
+		v.t.Push(metric)
+		v.execute(v.t, i)
+		_ = v.t.Pop()
+	})
+	// Remaining 2 allocs come from buildLabelValueKey in Metric.FindLabelValueOrNil.
+	if allocs > 2 {
+		t.Fatalf("AllocsPerRun = %v, want <= 2", allocs)
+	}
+}
+
+func BenchmarkDloadHit(b *testing.B) {
+	m := metrics.NewMetric("hits", "tst", metrics.Counter, metrics.Int, "method", "path")
+	i := code.Instr{Opcode: code.Dload, Operand: 2, SourceLine: 0}
+	v := makeVM(i, []*metrics.Metric{m})
+	if _, err := m.GetDatum("GET", "/index.html"); err != nil {
+		b.Fatal(err)
+	}
+	var method any = "GET"
+	var path any = "/index.html"
+	var metric any = m
+	b.ReportAllocs()
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		v.t.Push(method)
+		v.t.Push(path)
+		v.t.Push(metric)
+		v.execute(v.t, i)
+		_ = v.t.Pop()
+	}
+}
+
+func BenchmarkDloadMiss(b *testing.B) {
+	const batch = 1024
+	i := code.Instr{Opcode: code.Dload, Operand: 2, SourceLine: 0}
+	v := makeVM(i, nil)
+	var method any = "GET"
+	paths := make([]any, batch)
+	for k := range paths {
+		paths[k] = fmt.Sprintf("/path/%d", k)
+	}
+	m := metrics.NewMetric("misses", "tst", metrics.Counter, metrics.Int, "method", "path")
+	var metric any = m
+	b.ReportAllocs()
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		if n > 0 && n%batch == 0 {
+			b.StopTimer()
+			m = metrics.NewMetric("misses", "tst", metrics.Counter, metrics.Int, "method", "path")
+			metric = m
+			b.StartTimer()
+		}
+		v.t.Push(method)
+		v.t.Push(paths[n%batch])
+		v.t.Push(metric)
+		v.execute(v.t, i)
+		_ = v.t.Pop()
+	}
+}

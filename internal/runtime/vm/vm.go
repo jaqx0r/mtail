@@ -820,13 +820,9 @@ func (v *VM) execute(t *thread, i code.Instr) {
 				v.errorf("%+v", err)
 				return
 			}
-			keys[a] = strings.Clone(s)
+			keys[a] = s
 		}
-		// GetDatum stores the keys slice in LabelValue.Labels, so we must
-		// pass an independent copy, not the shared keysBuf slice.
-		keysCopy := make([]string, index)
-		copy(keysCopy, keys)
-		d, err := m.GetDatum(keysCopy...)
+		d, err := m.GetDatum(keys...)
 		if err != nil {
 			v.errorf("dload (GetDatum) failed: %s", err)
 			return
