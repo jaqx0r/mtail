@@ -1234,3 +1234,53 @@ func TestTimeParseCache(t *testing.T) {
 		}
 	})
 }
+
+func BenchmarkTimeParseCacheGetHit(b *testing.B) {
+	var c timeParseCache
+	ts := time.Unix(1, 0).UTC()
+	keys := make([]string, timeParseCacheSize)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("2026-01-01T00:00:%02d.%03dZ", i%60, i)
+		c.Add(keys[i], ts)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, ok := c.Get(keys[i%len(keys)]); !ok {
+			b.Fatal("expected cache hit")
+		}
+	}
+}
+
+func BenchmarkTimeParseCacheGetMiss(b *testing.B) {
+	var c timeParseCache
+	ts := time.Unix(1, 0).UTC()
+	for i := 0; i < timeParseCacheSize; i++ {
+		c.Add(fmt.Sprintf("2026-01-01T00:00:%02d.%03dZ", i%60, i), ts)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, ok := c.Get("2026-12-31T23:59:59.999Z"); ok {
+			b.Fatal("expected cache miss")
+		}
+	}
+}
+
+func BenchmarkTimeParseCacheAdd(b *testing.B) {
+	var c timeParseCache
+	ts := time.Unix(1, 0).UTC()
+	// Pre-generate keys outside the timed loop so we only measure Add.
+	keys := make([]string, timeParseCacheSize*2)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("2026-01-01T00:00:%02d.%03dZ", i%60, i)
+	}
+	for i := 0; i < timeParseCacheSize; i++ {
+		c.Add(keys[i], ts)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		c.Add(keys[i%len(keys)], ts)
+	}
+}
