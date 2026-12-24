@@ -29,12 +29,15 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
+const timeParseCacheSize = 256
+
 // timeParseCache is a fixed-size cache for strptime parse results.
-// It uses FIFO eviction when the cache reaches capacity.
+// It uses a map for O(1) lookups and a fixed-size ring buffer for FIFO eviction.
 type timeParseCache struct {
 	entries map[string]time.Time
-	order   []string
-	max     int
+	order   [timeParseCacheSize]string
+	head    int
+	count   int
 }
 
 // Get retrieves a cached parse result.
@@ -45,14 +48,20 @@ func (c *timeParseCache) Get(key string) (time.Time, bool) {
 
 // Add stores a parse result. If the cache is full, the oldest entry is evicted.
 func (c *timeParseCache) Add(key string, val time.Time) {
-	if len(c.entries) >= c.max {
-		oldest := c.order[0]
-		delete(c.entries, oldest)
-		c.order = c.order[1:]
+	if c.entries == nil {
+		c.entries = make(map[string]time.Time, timeParseCacheSize)
 	}
-	if _, exists := c.entries[key]; !exists {
-		c.order = append(c.order, key)
+	if _, exists := c.entries[key]; exists {
+		c.entries[key] = val
+		return
 	}
+	if c.count == timeParseCacheSize {
+		delete(c.entries, c.order[c.head])
+	} else {
+		c.count++
+	}
+	c.order[c.head] = key
+	c.head = (c.head + 1) % timeParseCacheSize
 	c.entries[key] = val
 }
 
@@ -1131,7 +1140,7 @@ func New(name string, obj *code.Object, env Env, opts ...Option) *VM {
 		Metrics:   obj.Metrics,
 		prog:      obj.Program,
 		initProg:  obj.InitProgram,
-		timeMemos: timeParseCache{max: 64, entries: make(map[string]time.Time)},
+		timeMemos: timeParseCache{entries: make(map[string]time.Time, timeParseCacheSize)},
 		env:       env,
 		threadPool: sync.Pool{
 			New: func() any {
