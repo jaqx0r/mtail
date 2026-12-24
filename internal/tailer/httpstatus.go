@@ -4,11 +4,12 @@
 package tailer
 
 import (
-	"expvar"
 	"html/template"
 	"io"
+	"strconv"
 
 	"github.com/jaqx0r/mtail/internal/tailer/logstream"
+	"github.com/jaqx0r/mtail/internal/telemetry"
 )
 
 const tailerTemplate = `
@@ -75,9 +76,9 @@ func (t *Tailer) WriteStatusHTML(w io.Writer) error {
 		{"log_lines_total", data.Lines},
 	} {
 		pair := pair
-		v := expvar.Get(pair.k).(*expvar.Map)
-		v.Do(func(kv expvar.KeyValue) {
-			pair.m[kv.Key] = kv.Value.String()
+		v := telemetry.GetLabeledCounter(pair.k)
+		v.Range(func(label string, val int64) {
+			pair.m[label] = strconv.FormatInt(val, 10)
 		})
 	}
 	return tpl.Execute(w, data)

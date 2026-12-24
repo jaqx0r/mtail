@@ -4,7 +4,6 @@
 package exporter
 
 import (
-	"expvar"
 	"flag"
 	"fmt"
 	"math"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/metrics/datum"
+	"github.com/jaqx0r/mtail/internal/telemetry"
 )
 
 var (
@@ -22,8 +22,8 @@ var (
 	graphitePrefix = flag.String("graphite_prefix", "",
 		"Prefix to use for graphite metrics.")
 
-	graphiteExportTotal   = expvar.NewInt("graphite_export_total")
-	graphiteExportSuccess = expvar.NewInt("graphite_export_success")
+	graphiteExportTotal   = telemetry.NewCounter("graphite_export_total", "Total number of graphite metric export attempts.")
+	graphiteExportSuccess = telemetry.NewCounter("graphite_export_success", "Total number of successful graphite metric exports.")
 )
 
 func (e *Exporter) HandleGraphite(w http.ResponseWriter, r *http.Request) {

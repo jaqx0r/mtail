@@ -1,0 +1,66 @@
+// Copyright 2026 The mtail Authors. All Rights Reserved.
+// This file is available under the Apache license.
+
+package telemetry
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/prometheus/client_golang/prometheus"
+)
+
+func TestCounterAndLabeledCounter(t *testing.T) {
+	c := NewCounter("test_telemetry_counter", "test counter")
+	c.Set(0)
+	c.Add(3)
+	if got := c.Value(); got != 3 {
+		t.Fatalf("Counter.Value() = %d, want 3", got)
+	}
+	if got := GetCounter("test_telemetry_counter"); got != c {
+		t.Fatalf("GetCounter returned unexpected counter")
+	}
+
+	lc := NewLabeledCounter("test_telemetry_labeled", "test labeled", "label")
+	lc.Reset()
+	lc.Add("a", 2)
+	lc.Add("a", 5)
+	lc.Add("b", 1)
+	if got := lc.Get("a"); got != 7 {
+		t.Fatalf("LabeledCounter.Get(a) = %d, want 7", got)
+	}
+	if got := lc.Get("missing"); got != 0 {
+		t.Fatalf("LabeledCounter.Get(missing) = %d, want 0", got)
+	}
+
+	// Verify DebugVarsHandler emits valid JSON containing our counters.
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/debug/vars", nil)
+	DebugVarsHandler().ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("DebugVarsHandler status = %d, want 200", rr.Code)
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal(rr.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("DebugVarsHandler produced invalid JSON: %v", err)
+	}
+	if parsed["test_telemetry_counter"] != float64(3) {
+		t.Fatalf("debug/vars test_telemetry_counter = %v, want 3", parsed["test_telemetry_counter"])
+	}
+
+	// Verify Prometheus collector exports the counter.
+	reg := prometheus.NewRegistry()
+	desc := prometheus.NewDesc("test_telemetry_counter", "test counter", nil, nil)
+	reg.MustRegister(NewPrometheusCollector(map[string]*prometheus.Desc{
+		"test_telemetry_counter": desc,
+	}))
+	mfs, err := reg.Gather()
+	if err != nil {
+		t.Fatalf("Gather failed: %v", err)
+	}
+	if len(mfs) != 1 || mfs[0].GetName() != "test_telemetry_counter" {
+		t.Fatalf("unexpected metric families: %+v", mfs)
+	}
+}

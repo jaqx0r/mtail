@@ -4,7 +4,6 @@
 package mtail_test
 
 import (
-	"expvar"
 	"os"
 	"path/filepath"
 	"testing"
@@ -48,8 +47,8 @@ func TestGlobBeforeStart(t *testing.T) {
 	m, stopM := mtail.TestStartServer(t, 0, 0, mtail.LogPathPatterns(filepath.Join(workdir, "log*")))
 	defer stopM()
 
-	if r := m.GetExpvar("log_count"); r.(*expvar.Int).Value() != count {
-		t.Errorf("Expecting log count of %d, received %d", count, r)
+	if r := m.GetExpvar("log_count"); r.Value() != count {
+		t.Errorf("Expecting log count of %d, received %d", count, r.Value())
 	}
 }
 
@@ -144,8 +143,8 @@ func TestGlobIgnoreFolder(t *testing.T) {
 	m, stopM := mtail.TestStartServer(t, 0, 0, mtail.LogPathPatterns(filepath.Join(workdir, "log*")), mtail.IgnoreRegexPattern("\\.gz"))
 	defer stopM()
 
-	if r := m.GetExpvar("log_count"); r.(*expvar.Int).Value() != count {
-		t.Errorf("Expecting log count of %d, received %v", count, r)
+	if r := m.GetExpvar("log_count"); r.Value() != count {
+		t.Errorf("Expecting log count of %d, received %v", count, r.Value())
 	}
 }
 
@@ -185,8 +184,8 @@ func TestFilenameRegexIgnore(t *testing.T) {
 	m, stopM := mtail.TestStartServer(t, 0, 0, mtail.LogPathPatterns(filepath.Join(workdir, "log*")), mtail.IgnoreRegexPattern("\\.gz"))
 	defer stopM()
 
-	if r := m.GetExpvar("log_count"); r.(*expvar.Int).Value() != count {
-		t.Errorf("Log count not matching, expected: %d received: %v", count, r)
+	if r := m.GetExpvar("log_count"); r.Value() != count {
+		t.Errorf("Log count not matching, expected: %d received: %v", count, r.Value())
 	}
 }
 

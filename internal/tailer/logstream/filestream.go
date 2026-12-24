@@ -6,7 +6,6 @@ package logstream
 import (
 	"context"
 	"errors"
-	"expvar"
 	"io"
 	"os"
 	"sync"
@@ -15,13 +14,14 @@ import (
 
 	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/logline"
+	"github.com/jaqx0r/mtail/internal/telemetry"
 	"github.com/jaqx0r/mtail/internal/waker"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 )
 
 // fileTruncates counts the truncations of a file stream.
-var fileTruncates = expvar.NewMap("file_truncates_total")
+var fileTruncates = telemetry.NewLabeledCounter("file_truncates_total", "Number of truncations per log file.", "logfile")
 
 // fileStream streams log lines from a regular file on the file system.  These
 // log files are appended to by another process, and are either rotated or

@@ -5,13 +5,13 @@ package exporter
 
 import (
 	"encoding/json"
-	"expvar"
 	"net/http"
 
 	"github.com/golang/glog"
+	"github.com/jaqx0r/mtail/internal/telemetry"
 )
 
-var exportJSONErrors = expvar.NewInt("exporter_json_errors")
+var exportJSONErrors = telemetry.NewCounter("exporter_json_errors", "Total number of JSON export marshalling errors.")
 
 // HandleJSON exports the metrics in JSON format via HTTP.
 func (e *Exporter) HandleJSON(w http.ResponseWriter, _ *http.Request) {

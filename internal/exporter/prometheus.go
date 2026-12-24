@@ -4,7 +4,6 @@
 package exporter
 
 import (
-	"expvar"
 	"fmt"
 	"io"
 	"strings"
@@ -12,11 +11,12 @@ import (
 	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/metrics/datum"
+	"github.com/jaqx0r/mtail/internal/telemetry"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/common/expfmt"
 )
 
-var metricExportTotal = expvar.NewInt("metric_export_total")
+var metricExportTotal = telemetry.NewCounter("metric_export_total", "Total number of metric exports.")
 
 func noHyphens(s string) string {
 	return strings.ReplaceAll(s, "-", "_")

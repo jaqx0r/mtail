@@ -19,6 +19,7 @@ go_library(
         "//internal/metrics/datum",
         "//internal/runtime",
         "//internal/tailer",
+        "//internal/telemetry",
         "//internal/testutil",
         "//internal/waker",
         "@com_github_golang_glog//:glog",

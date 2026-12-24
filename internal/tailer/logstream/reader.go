@@ -6,15 +6,15 @@ package logstream
 import (
 	"bytes"
 	"context"
-	"expvar"
 	"io"
 	"time"
 
 	"github.com/jaqx0r/mtail/internal/logline"
+	"github.com/jaqx0r/mtail/internal/telemetry"
 )
 
 // logLines counts the number of lines read per log file.
-var logLines = expvar.NewMap("log_lines_total")
+var logLines = telemetry.NewLabeledCounter("log_lines_total", "Number of lines read per log file.", "logfile")
 
 // LineReader reads lines from input and sends lines through the channel
 type LineReader struct {

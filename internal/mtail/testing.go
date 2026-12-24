@@ -5,7 +5,6 @@ package mtail
 
 import (
 	"context"
-	"expvar"
 	"fmt"
 	"os"
 	"runtime"
@@ -15,6 +14,7 @@ import (
 	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/metrics/datum"
+	"github.com/jaqx0r/mtail/internal/telemetry"
 	"github.com/jaqx0r/mtail/internal/testutil"
 	"github.com/jaqx0r/mtail/internal/waker"
 )
@@ -50,14 +50,14 @@ func TestMakeServer(tb testing.TB, patternWakers int, streamWakers int, options 
 	// Reset counters when running multiple tests.  Tests that use expvar
 	// helpers cannot be made parallel.
 	glog.Info("resetting counters")
-	expvar.Get("lines_total").(*expvar.Int).Set(0)
-	expvar.Get("log_count").(*expvar.Int).Set(0)
-	expvar.Get("log_lines_total").(*expvar.Map).Init()
-	expvar.Get("log_opens_total").(*expvar.Map).Init()
-	expvar.Get("log_closes_total").(*expvar.Map).Init()
-	expvar.Get("file_truncates_total").(*expvar.Map).Init()
-	expvar.Get("prog_loads_total").(*expvar.Map).Init()
-	expvar.Get("prog_lines_total").(*expvar.Map).Init()
+	telemetry.GetCounter("lines_total").Set(0)
+	telemetry.GetCounter("log_count").Set(0)
+	telemetry.GetLabeledCounter("log_lines_total").Reset()
+	telemetry.GetLabeledCounter("log_opens_total").Reset()
+	telemetry.GetLabeledCounter("log_closes_total").Reset()
+	telemetry.GetLabeledCounter("file_truncates_total").Reset()
+	telemetry.GetLabeledCounter("prog_loads_total").Reset()
+	telemetry.GetLabeledCounter("prog_lines_total").Reset()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	ts := &TestServer{
@@ -128,7 +128,7 @@ func (ts *TestServer) LoadAllPrograms() {
 }
 
 // GetExpvar is a helper function on TestServer that acts like TestGetExpvar.
-func (ts *TestServer) GetExpvar(name string) expvar.Var {
+func (ts *TestServer) GetExpvar(name string) *telemetry.Counter {
 	ts.tb.Helper()
 	return testutil.TestGetExpvar(ts.tb, name)
 }

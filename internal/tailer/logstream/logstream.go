@@ -11,7 +11,6 @@ package logstream
 import (
 	"context"
 	"errors"
-	"expvar"
 	"fmt"
 	"net/url"
 	"os"
@@ -19,6 +18,7 @@ import (
 
 	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/logline"
+	"github.com/jaqx0r/mtail/internal/telemetry"
 	"github.com/jaqx0r/mtail/internal/waker"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -27,11 +27,11 @@ import (
 
 var (
 	// logErrors counts the IO errors encountered per log.
-	logErrors = expvar.NewMap("log_errors_total")
+	logErrors = telemetry.NewLabeledCounter("log_errors_total", "Number of IO errors encountered per log file.", "logfile")
 	// logOpens counts the opens of new log file descriptors/sockets.
-	logOpens = expvar.NewMap("log_opens_total")
+	logOpens = telemetry.NewLabeledCounter("log_opens_total", "Number of opens of new log file descriptors/sockets.", "logfile")
 	// logCloses counts the closes of old log file descriptors/sockets.
-	logCloses       = expvar.NewMap("log_closes_total")
+	logCloses       = telemetry.NewLabeledCounter("log_closes_total", "Number of closes of old log file descriptors/sockets.", "logfile")
 	logstreamTracer = otel.Tracer("github.com/jaqx0r/mtail/internal/tailer/logstream")
 )
 

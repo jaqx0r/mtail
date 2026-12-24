@@ -4,16 +4,16 @@
 package exporter
 
 import (
-	"expvar"
 	"fmt"
 	"net/http"
 	"sort"
 	"strings"
 
 	"github.com/jaqx0r/mtail/internal/metrics"
+	"github.com/jaqx0r/mtail/internal/telemetry"
 )
 
-var exportVarzTotal = expvar.NewInt("exporter_varz_total")
+var exportVarzTotal = telemetry.NewCounter("exporter_varz_total", "Total number of varz metric exports.")
 
 const varzFormat = "%s{%s} %s\n"
 
