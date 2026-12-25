@@ -146,21 +146,20 @@ To analyse memory allocations under realistic load:
 
 ### Known allocation hot spots
 
-As of v3.2.52, the cumulative `alloc_space` profile shows that roughly 60 % of
-heap allocations occur on the per-log-line hot path in `ProcessLogLine` and
-`execute` (`internal/runtime/vm/vm.go`).
+The main remaining allocations in `internal/runtime/vm/vm.go` and runtime
+startup are:
 
-| Function | Flat alloc | Key lines |
-|---|---|---|
-| `VM.ProcessLogLine` | ~28 % | `v.t = new(thread)` (4.5 MB) — new thread per line; `t.matches = make(...)` (12.5 MB) — match map per line |
-| `VM.execute` | ~17 % | `t.matches[index] = v.re[index].FindStringSubmatch(...)` (7 MB) — regex submatch allocations inside `code.Match` |
-| `Runtime.CompileAndRun` | ~9 % | One-shot startup cost from program loading, parsing, type checking, and code generation |
+- `VM.execute` (`code.Match` and `code.Smatch`): calls
+  `FindStringSubmatchIndex` and stores `{text, indices}` so capture groups are
+  sliced on demand via `captureGroup(n)` without copying strings. Go's stdlib
+  `regexp` still allocates one `[]int` slice per match.
+- `Runtime.CompileAndRun`: one-shot startup cost from program loading, parsing,
+  type checking, and code generation.
 
-The single biggest allocation is `t.matches = make(map[int][]string, len(v.re))`
-in `ProcessLogLine`: a pre-sized map to hold regex capture group results,
-recreated from scratch on every log line.  An object pool (`sync.Pool`) for
-`thread` structs and their match maps would eliminate the bulk of hot-path
-allocations.
+Per-line VM execution state is pre-allocated and reused across lines: `v.t` is
+stored inline on `VM`, `t.matches` is a pre-allocated `[]matchResult` slice
+cleared with `clear(...)`, and `t.keysBuf` is pre-allocated for dimension keys
+in `Dload`/`Del`/`Expire`.
 
 ## Distributed Tracing
 
