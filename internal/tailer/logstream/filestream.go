@@ -23,6 +23,9 @@ import (
 // fileTruncates counts the truncations of a file stream.
 var fileTruncates = telemetry.NewLabeledCounter("file_truncates_total", "Number of truncations per log file.", "logfile")
 
+// logRotations counts the rotations of a file stream.
+var logRotations = telemetry.NewLabeledCounter("log_rotations_total", "Number of log rotation events per log file.", "logfile")
+
 // fileStream streams log lines from a regular file on the file system.  These
 // log files are appended to by another process, and are either rotated or
 // truncated by that (or yet another) process.  Rotation implies that a new
@@ -161,6 +164,7 @@ func (fs *fileStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 					goto Sleep
 				}
 				if !os.SameFile(fi, newfi) {
+					logRotations.Add(fs.sourcename, 1)
 					glog.V(2).Infof("stream(%s): adding a new file routine", fs.sourcename)
 					_, rspan := logstreamTracer.Start(ctx, "logstream.file.rotate")
 					if rspan.IsRecording() {

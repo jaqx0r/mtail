@@ -240,38 +240,87 @@ func RegisterOTel(meter metric.Meter) (metric.Registration, error) {
 }
 
 type prometheusCollector struct {
-	descs map[string]*prometheus.Desc
+	names []string
 }
 
-// NewPrometheusCollector returns a prometheus.Collector exposing the metrics
-// listed in descs from the telemetry registry.
-func NewPrometheusCollector(descs map[string]*prometheus.Desc) prometheus.Collector {
-	return &prometheusCollector{descs: descs}
+// NewPrometheusCollector returns a prometheus.Collector exposing metrics from
+// the telemetry registry. If names are provided, only those metrics are
+// exported; otherwise all registered metrics are exported.
+// Descriptions and label keys are derived directly from the registry.
+func NewPrometheusCollector(names ...string) prometheus.Collector {
+	if len(names) == 0 {
+		return &prometheusCollector{}
+	}
+	cp := make([]string, len(names))
+	copy(cp, names)
+	return &prometheusCollector{names: cp}
 }
 
 func (p *prometheusCollector) Describe(ch chan<- *prometheus.Desc) {
-	for _, d := range p.descs {
-		ch <- d
+	regMu.RLock()
+	defer regMu.RUnlock()
+	if len(p.names) == 0 {
+		for _, c := range counters {
+			ch <- prometheus.NewDesc(c.name, c.desc, nil, nil)
+		}
+		for _, g := range gauges {
+			ch <- prometheus.NewDesc(g.name, g.desc, nil, nil)
+		}
+		for _, lc := range labeledCounters {
+			ch <- prometheus.NewDesc(lc.name, lc.desc, []string{lc.labelKey}, nil)
+		}
+		return
+	}
+	for _, name := range p.names {
+		if c, ok := counters[name]; ok {
+			ch <- prometheus.NewDesc(c.name, c.desc, nil, nil)
+			continue
+		}
+		if g, ok := gauges[name]; ok {
+			ch <- prometheus.NewDesc(g.name, g.desc, nil, nil)
+			continue
+		}
+		if lc, ok := labeledCounters[name]; ok {
+			ch <- prometheus.NewDesc(lc.name, lc.desc, []string{lc.labelKey}, nil)
+		}
 	}
 }
 
 func (p *prometheusCollector) Collect(ch chan<- prometheus.Metric) {
 	regMu.RLock()
 	defer regMu.RUnlock()
-	for name, desc := range p.descs {
+	collectOne := func(name string) {
 		if c, ok := counters[name]; ok {
+			desc := prometheus.NewDesc(c.name, c.desc, nil, nil)
 			ch <- prometheus.MustNewConstMetric(desc, prometheus.CounterValue, float64(c.Value()))
-			continue
+			return
 		}
 		if g, ok := gauges[name]; ok {
+			desc := prometheus.NewDesc(g.name, g.desc, nil, nil)
 			ch <- prometheus.MustNewConstMetric(desc, prometheus.GaugeValue, float64(g.Value()))
-			continue
+			return
 		}
 		if lc, ok := labeledCounters[name]; ok {
+			desc := prometheus.NewDesc(lc.name, lc.desc, []string{lc.labelKey}, nil)
 			lc.Range(func(label string, value int64) {
 				ch <- prometheus.MustNewConstMetric(desc, prometheus.CounterValue, float64(value), label)
 			})
 		}
+	}
+	if len(p.names) == 0 {
+		for name := range counters {
+			collectOne(name)
+		}
+		for name := range gauges {
+			collectOne(name)
+		}
+		for name := range labeledCounters {
+			collectOne(name)
+		}
+		return
+	}
+	for _, name := range p.names {
+		collectOne(name)
 	}
 }
 
