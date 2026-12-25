@@ -456,6 +456,11 @@ func (c *checker) VisitAfter(node ast.Node) ast.Node {
 			// bitwise: e1 OP e2
 			// O ⊢ e1 : Int, O ⊢ e2 : Int
 			// ⇒ O ⊢ e : Int
+			if types.Equals(lT, types.Pattern) || types.Equals(rT, types.Pattern) {
+				c.errors.Add(n.Pos(), fmt.Sprintf("Integer types expected for bitwise %s, got %s and %s", parser.Kind(n.Op), lT, rT))
+				n.SetType(types.Error)
+				return n
+			}
 			rType = types.Int
 			wantType := types.Function(rType, rType, rType)
 			gotType := types.Function(lT, rT, types.NewVariable())
