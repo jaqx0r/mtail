@@ -476,6 +476,15 @@ ipmatch("10.0.0.1", l)
 `,
 		[]string{"ipmatch missing list:1:1-19: call to `ipmatch': type mismatch; expected String→String→Bool received incomplete type"},
 	},
+
+	{
+		"bitwise shift with const pattern",
+		`const l / /
+0 << l {
+}
+`,
+		[]string{"bitwise shift with const pattern:2:1-6: Integer types expected for bitwise SHL, got Int and Pattern"},
+	},
 }
 
 func TestCheckInvalidPrograms(t *testing.T) {
