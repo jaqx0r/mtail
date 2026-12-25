@@ -146,21 +146,18 @@ To analyse memory allocations under realistic load:
 
 ### Known allocation hot spots
 
-As of v3.2.52, the cumulative `alloc_space` profile shows that roughly 60 % of
-heap allocations occur on the per-log-line hot path in `ProcessLogLine` and
-`execute` (`internal/runtime/vm/vm.go`).
+Historically (as of v3.2.52), the cumulative `alloc_space` profile showed that
+roughly 60 % of heap allocations occurred on the per-log-line hot path in
+`ProcessLogLine` and `execute` (`internal/runtime/vm/vm.go`).
 
-| Function | Flat alloc | Key lines |
-|---|---|---|
-| `VM.ProcessLogLine` | ~28 % | `v.t = new(thread)` (4.5 MB) — new thread per line; `t.matches = make(...)` (12.5 MB) — match map per line |
-| `VM.execute` | ~17 % | `t.matches[index] = v.re[index].FindStringSubmatch(...)` (7 MB) — regex submatch allocations inside `code.Match` |
-| `Runtime.CompileAndRun` | ~9 % | One-shot startup cost from program loading, parsing, type checking, and code generation |
+| Function | Flat alloc (v3.2.52) | Key lines (v3.2.52) | Current status |
+|---|---|---|---|
+| `VM.ProcessLogLine` | ~28 % | `v.t = new(thread)` (4.5 MB); `t.matches = make(map[int][]string, len(v.re))` (12.5 MB) | Resolved: `v.t` is stored inline on `VM` and reused across lines; `t.matches` is a pre-allocated `[]matchResult` slice cleared with `clear(...)`. |
+| `VM.execute` | ~17 % | `t.matches[index] = v.re[index].FindStringSubmatch(...)` (7 MB) | Mostly resolved: `code.Match` and `code.Smatch` now use `FindStringSubmatchIndex` and store `{text, indices}`, slicing capture groups on demand via `captureGroup(n)`. Go's stdlib `regexp` still allocates one `[]int` slice per match. |
+| `Runtime.CompileAndRun` | ~9 % | One-shot startup cost from program loading, parsing, type checking, and code generation | Unchanged (startup only). |
 
-The single biggest allocation is `t.matches = make(map[int][]string, len(v.re))`
-in `ProcessLogLine`: a pre-sized map to hold regex capture group results,
-recreated from scratch on every log line.  An object pool (`sync.Pool`) for
-`thread` structs and their match maps would eliminate the bulk of hot-path
-allocations.
+`t.keysBuf` is also pre-allocated on `thread` to reuse dimension key slices
+in `Dload`/`Del`/`Expire`.
 
 ## Distributed Tracing
 
