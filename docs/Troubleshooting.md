@@ -146,17 +146,19 @@ To analyse memory allocations under realistic load:
 
 ### Known allocation hot spots
 
-Historically (as of v3.2.52), the cumulative `alloc_space` profile showed that
-roughly 60 % of heap allocations occurred on the per-log-line hot path in
-`ProcessLogLine` and `execute` (`internal/runtime/vm/vm.go`).
+The main remaining allocations in `internal/runtime/vm/vm.go` and runtime
+startup are:
 
-| Function | Flat alloc (v3.2.52) | Key lines (v3.2.52) | Current status |
-|---|---|---|---|
-| `VM.ProcessLogLine` | ~28 % | `v.t = new(thread)` (4.5 MB); `t.matches = make(map[int][]string, len(v.re))` (12.5 MB) | Resolved: `v.t` is stored inline on `VM` and reused across lines; `t.matches` is a pre-allocated `[]matchResult` slice cleared with `clear(...)`. |
-| `VM.execute` | ~17 % | `t.matches[index] = v.re[index].FindStringSubmatch(...)` (7 MB) | Mostly resolved: `code.Match` and `code.Smatch` now use `FindStringSubmatchIndex` and store `{text, indices}`, slicing capture groups on demand via `captureGroup(n)`. Go's stdlib `regexp` still allocates one `[]int` slice per match. |
-| `Runtime.CompileAndRun` | ~9 % | One-shot startup cost from program loading, parsing, type checking, and code generation | Unchanged (startup only). |
+- `VM.execute` (`code.Match` and `code.Smatch`): calls
+  `FindStringSubmatchIndex` and stores `{text, indices}` so capture groups are
+  sliced on demand via `captureGroup(n)` without copying strings. Go's stdlib
+  `regexp` still allocates one `[]int` slice per match.
+- `Runtime.CompileAndRun`: one-shot startup cost from program loading, parsing,
+  type checking, and code generation.
 
-`t.keysBuf` is also pre-allocated on `thread` to reuse dimension key slices
+Per-line VM execution state is pre-allocated and reused across lines: `v.t` is
+stored inline on `VM`, `t.matches` is a pre-allocated `[]matchResult` slice
+cleared with `clear(...)`, and `t.keysBuf` is pre-allocated for dimension keys
 in `Dload`/`Del`/`Expire`.
 
 ## Distributed Tracing
