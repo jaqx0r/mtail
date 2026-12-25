@@ -16,6 +16,7 @@ import (
 	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/logline"
 	"github.com/jaqx0r/mtail/internal/tailer/logstream"
+	"github.com/jaqx0r/mtail/internal/telemetry"
 	"github.com/jaqx0r/mtail/internal/testutil"
 	"github.com/jaqx0r/mtail/internal/waker"
 )
@@ -46,6 +47,8 @@ func TestFileStreamRotation(t *testing.T) {
 	}
 	checkLineDiff := testutil.ExpectLinesReceivedNoDiff(t, expected, fs.Lines())
 
+	beforeRotations := telemetry.GetLabeledCounter("log_rotations_total").Get(name)
+
 	awaken(1, 1) // sync to eof
 
 	glog.Info("write 1")
@@ -71,6 +74,10 @@ func TestFileStreamRotation(t *testing.T) {
 
 	if v := <-fs.Lines(); v != nil {
 		t.Errorf("expecting filestream to be complete because stopped")
+	}
+
+	if got := telemetry.GetLabeledCounter("log_rotations_total").Get(name) - beforeRotations; got != 1 {
+		t.Errorf("log_rotations_total delta for %q = %d, want 1", name, got)
 	}
 }
 

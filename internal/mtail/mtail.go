@@ -89,6 +89,8 @@ func (m *Server) initExporter() (err error) {
 	prometheus.WrapRegistererWithPrefix("mtail_", m.reg).MustRegister(
 		telemetry.NewPrometheusCollector(
 			"log_errors_total",
+			"log_rotations_total",
+			"file_truncates_total",
 			"log_lines_total",
 			"lines_total",
 			"prog_lines_total",
