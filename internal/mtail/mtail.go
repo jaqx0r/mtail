@@ -81,8 +81,8 @@ func (m *Server) initExporter() (err error) {
 		version.Version = m.buildInfo.Version
 		version.Revision = m.buildInfo.Revision
 	})
-	m.reg.MustRegister(vc.NewCollector("mtail"))
 	m.reg.MustRegister(
+		vc.NewCollector("mtail"),
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	// Prefix all internal telemetry metrics with 'mtail_'
