@@ -36,6 +36,6 @@ func ExpectLinesReceivedNoDiff(tb testing.TB, wantLines []*logline.LogLine, gotL
 		if len(received) != len(wantLines) {
 			tb.Errorf("unexpected line count, want %d got %d", len(wantLines), len(received))
 		}
-		ExpectNoDiff(tb, wantLines, received, IgnoreFields(logline.LogLine{}, "Context"))
+		ExpectNoDiff(tb, wantLines, received, IgnoreFields(logline.LogLine{}, "Context"), IgnoreUnexported(logline.LogLine{}))
 	}
 }

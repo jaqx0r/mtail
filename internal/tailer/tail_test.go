@@ -99,12 +99,12 @@ func TestHandleLogUpdate(t *testing.T) {
 
 	received := testutil.LinesReceived(ta.lines)
 	expected := []*logline.LogLine{
-		{Context: context.Background(), Filename: logfile, Line: "a", Filenamehash: logline.GetHash(logfile)},
-		{Context: context.Background(), Filename: logfile, Line: "b", Filenamehash: logline.GetHash(logfile)},
-		{Context: context.Background(), Filename: logfile, Line: "c", Filenamehash: logline.GetHash(logfile)},
-		{Context: context.Background(), Filename: logfile, Line: "d", Filenamehash: logline.GetHash(logfile)},
+		{Context: context.Background(), Filename: logfile, Line: []byte("a"), Filenamehash: logline.GetHash(logfile)},
+		{Context: context.Background(), Filename: logfile, Line: []byte("b"), Filenamehash: logline.GetHash(logfile)},
+		{Context: context.Background(), Filename: logfile, Line: []byte("c"), Filenamehash: logline.GetHash(logfile)},
+		{Context: context.Background(), Filename: logfile, Line: []byte("d"), Filenamehash: logline.GetHash(logfile)},
 	}
-	testutil.ExpectNoDiff(t, expected, received, testutil.IgnoreFields(logline.LogLine{}, "Context"))
+	testutil.ExpectNoDiff(t, expected, received, testutil.IgnoreFields(logline.LogLine{}, "Context"), testutil.IgnoreUnexported(logline.LogLine{}))
 }
 
 // TestHandleLogTruncate writes to a file, waits for those
@@ -140,13 +140,13 @@ func TestHandleLogTruncate(t *testing.T) {
 
 	received := testutil.LinesReceived(ta.lines)
 	expected := []*logline.LogLine{
-		{Context: context.Background(), Filename: logfile, Line: "a", Filenamehash: logline.GetHash(logfile)},
-		{Context: context.Background(), Filename: logfile, Line: "b", Filenamehash: logline.GetHash(logfile)},
-		{Context: context.Background(), Filename: logfile, Line: "c", Filenamehash: logline.GetHash(logfile)},
-		{Context: context.Background(), Filename: logfile, Line: "d", Filenamehash: logline.GetHash(logfile)},
-		{Context: context.Background(), Filename: logfile, Line: "e", Filenamehash: logline.GetHash(logfile)},
+		{Context: context.Background(), Filename: logfile, Line: []byte("a"), Filenamehash: logline.GetHash(logfile)},
+		{Context: context.Background(), Filename: logfile, Line: []byte("b"), Filenamehash: logline.GetHash(logfile)},
+		{Context: context.Background(), Filename: logfile, Line: []byte("c"), Filenamehash: logline.GetHash(logfile)},
+		{Context: context.Background(), Filename: logfile, Line: []byte("d"), Filenamehash: logline.GetHash(logfile)},
+		{Context: context.Background(), Filename: logfile, Line: []byte("e"), Filenamehash: logline.GetHash(logfile)},
 	}
-	testutil.ExpectNoDiff(t, expected, received, testutil.IgnoreFields(logline.LogLine{}, "Context"))
+	testutil.ExpectNoDiff(t, expected, received, testutil.IgnoreFields(logline.LogLine{}, "Context"), testutil.IgnoreUnexported(logline.LogLine{}))
 }
 
 func TestHandleLogUpdatePartialLine(t *testing.T) {
@@ -172,9 +172,9 @@ func TestHandleLogUpdatePartialLine(t *testing.T) {
 
 	received := testutil.LinesReceived(ta.lines)
 	expected := []*logline.LogLine{
-		{Context: context.Background(), Filename: logfile, Line: "ab", Filenamehash: logline.GetHash(logfile)},
+		{Context: context.Background(), Filename: logfile, Line: []byte("ab"), Filenamehash: logline.GetHash(logfile)},
 	}
-	testutil.ExpectNoDiff(t, expected, received, testutil.IgnoreFields(logline.LogLine{}, "Context"))
+	testutil.ExpectNoDiff(t, expected, received, testutil.IgnoreFields(logline.LogLine{}, "Context"), testutil.IgnoreUnexported(logline.LogLine{}))
 }
 
 // Test that broken files are skipped.

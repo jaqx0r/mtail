@@ -42,8 +42,8 @@ func TestFileStreamRotation(t *testing.T) {
 	testutil.FatalIfErr(t, err)
 
 	expected := []*logline.LogLine{
-		{Context: context.TODO(), Filename: name, Line: "1", Filenamehash: logline.GetHash(name)},
-		{Context: context.TODO(), Filename: name, Line: "2", Filenamehash: logline.GetHash(name)},
+		{Context: context.TODO(), Filename: name, Line: []byte("1"), Filenamehash: logline.GetHash(name)},
+		{Context: context.TODO(), Filename: name, Line: []byte("2"), Filenamehash: logline.GetHash(name)},
 	}
 	checkLineDiff := testutil.ExpectLinesReceivedNoDiff(t, expected, fs.Lines())
 
@@ -97,7 +97,7 @@ func TestFileStreamURL(t *testing.T) {
 	testutil.FatalIfErr(t, err)
 
 	expected := []*logline.LogLine{
-		{Context: context.TODO(), Filename: name, Line: "yo", Filenamehash: logline.GetHash(name)},
+		{Context: context.TODO(), Filename: name, Line: []byte("yo"), Filenamehash: logline.GetHash(name)},
 	}
 	checkLineDiff := testutil.ExpectLinesReceivedNoDiff(t, expected, fs.Lines())
 
@@ -154,7 +154,7 @@ func TestFileStreamRotationPermissionDenied(t *testing.T) {
 	testutil.FatalIfErr(t, err)
 
 	expectedLines := []*logline.LogLine{
-		{Context: context.TODO(), Filename: name, Line: "1", Filenamehash: logline.GetHash(name)},
+		{Context: context.TODO(), Filename: name, Line: []byte("1"), Filenamehash: logline.GetHash(name)},
 	}
 	checkLineDiff := testutil.ExpectLinesReceivedNoDiff(t, expectedLines, fs.Lines())
 
@@ -201,7 +201,7 @@ func TestFileStreamRotationPermissionDenied(t *testing.T) {
 	testutil.FatalIfErr(t, err)
 
 	expectedLines2 := []*logline.LogLine{
-		{Context: context.TODO(), Filename: name, Line: "2", Filenamehash: logline.GetHash(name)},
+		{Context: context.TODO(), Filename: name, Line: []byte("2"), Filenamehash: logline.GetHash(name)},
 	}
 	checkLineDiff2 := testutil.ExpectLinesReceivedNoDiff(t, expectedLines2, fs2.Lines())
 
@@ -244,7 +244,7 @@ func TestFileStreamStatErrorNotExist(t *testing.T) {
 	testutil.FatalIfErr(t, err)
 
 	expected := []*logline.LogLine{
-		{Context: context.TODO(), Filename: name, Line: "1", Filenamehash: logline.GetHash(name)},
+		{Context: context.TODO(), Filename: name, Line: []byte("1"), Filenamehash: logline.GetHash(name)},
 	}
 	checkLineDiff := testutil.ExpectLinesReceivedNoDiff(t, expected, fs.Lines())
 

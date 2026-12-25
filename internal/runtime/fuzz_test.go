@@ -90,7 +90,7 @@ func FuzzE2E(f *testing.F) {
 		scanner := bufio.NewScanner(bytes.NewReader(input))
 		hash := logline.GetHash("fuzz")
 		for scanner.Scan() {
-			v.ProcessLogLine(context.Background(), logline.New(context.Background(), "fuzz", hash, scanner.Text()))
+			v.ProcessLogLine(context.Background(), logline.New(context.Background(), "fuzz", hash, scanner.Bytes()))
 		}
 	})
 }

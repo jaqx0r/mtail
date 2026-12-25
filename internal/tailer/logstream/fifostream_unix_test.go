@@ -43,7 +43,7 @@ func TestFifoStreamReadCompletedBecauseClosed(t *testing.T) {
 		testutil.FatalIfErr(t, err)
 
 		expected := []*logline.LogLine{
-			{Context: context.TODO(), Filename: name, Line: "1", Filenamehash: logline.GetHash(name)},
+			{Context: context.TODO(), Filename: name, Line: []byte("1"), Filenamehash: logline.GetHash(name)},
 		}
 		checkLineDiff := testutil.ExpectLinesReceivedNoDiff(t, expected, ps.Lines())
 
@@ -86,9 +86,9 @@ func TestFifoStreamReadCompletedBecauseCancel(t *testing.T) {
 		// Read from Lines to synchronise with the stream goroutine: this
 		// blocks until the stream has consumed the data, proving it read "1\n"
 		// from the fifo before we cancel.
-		expected := &logline.LogLine{Context: context.TODO(), Filename: name, Line: "1", Filenamehash: logline.GetHash(name)}
+		expected := &logline.LogLine{Context: context.TODO(), Filename: name, Line: []byte("1"), Filenamehash: logline.GetHash(name)}
 		received := <-ps.Lines()
-		testutil.ExpectNoDiff(t, expected, received, testutil.IgnoreFields(logline.LogLine{}, "Context"))
+		testutil.ExpectNoDiff(t, expected, received, testutil.IgnoreFields(logline.LogLine{}, "Context"), testutil.IgnoreUnexported(logline.LogLine{}))
 
 		cancel() // Cancellation here should cause the stream to shut down.
 		wg.Wait()
@@ -116,8 +116,8 @@ func TestFifoStreamReadURL(t *testing.T) {
 	testutil.FatalIfErr(t, err)
 
 	expected := []*logline.LogLine{
-		{Context: context.TODO(), Filename: name, Line: "1", Filenamehash: logline.GetHash(name)},
-		{Context: context.TODO(), Filename: name, Line: "2", Filenamehash: logline.GetHash(name)},
+		{Context: context.TODO(), Filename: name, Line: []byte("1"), Filenamehash: logline.GetHash(name)},
+		{Context: context.TODO(), Filename: name, Line: []byte("2"), Filenamehash: logline.GetHash(name)},
 	}
 	checkLineDiff := testutil.ExpectLinesReceivedNoDiff(t, expected, ps.Lines())
 
@@ -165,8 +165,8 @@ func TestFifoStreamReadStdin(t *testing.T) {
 	testutil.FatalIfErr(t, err)
 
 	expected := []*logline.LogLine{
-		{Context: context.TODO(), Filename: "-", Line: "1", Filenamehash: logline.GetHash("-")},
-		{Context: context.TODO(), Filename: "-", Line: "2", Filenamehash: logline.GetHash("-")},
+		{Context: context.TODO(), Filename: "-", Line: []byte("1"), Filenamehash: logline.GetHash("-")},
+		{Context: context.TODO(), Filename: "-", Line: []byte("2"), Filenamehash: logline.GetHash("-")},
 	}
 	checkLineDiff := testutil.ExpectLinesReceivedNoDiff(t, expected, ps.Lines())
 

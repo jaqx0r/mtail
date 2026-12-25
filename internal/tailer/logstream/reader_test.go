@@ -68,13 +68,13 @@ func TestReadAndSend(t *testing.T) {
 			close(lines)
 			var gotLines []string
 			for _, l := range testutil.LinesReceived(lines) {
-				gotLines = append(gotLines, l.Line)
+				gotLines = append(gotLines, string(l.Line))
 			}
 
 			if diff := cmp.Diff(tc.wantOut, gotLines); diff != "" {
 				t.Errorf("ReadAndSend(%v) unexpected lines diff (-want +got):\n%s", tc.input, diff)
 			}
-			if diff := cmp.Diff(tc.wantPartial, string(lr.buf[lr.off:len(lr.buf)])); diff != "" {
+			if diff := cmp.Diff(tc.wantPartial, string(lr.cur.Buf[lr.off:len(lr.cur.Buf)])); diff != "" {
 				t.Errorf("ReadAndSend(%v) unexpected partials diff (-want +got):\n%s", tc.input, diff)
 			}
 		})
@@ -116,9 +116,88 @@ func TestReadAndSendSplitBytes(t *testing.T) {
 			if len(gotLines) != 1 {
 				t.Fatalf("decodeAndSend() lines emitted -> %d, want %d", len(gotLines), 1)
 			}
-			if diff := cmp.Diff(orig, gotLines[0].Line, cmpopts.EquateComparable()); diff != "" {
+			if diff := cmp.Diff(orig, string(gotLines[0].Line), cmpopts.EquateComparable()); diff != "" {
 				t.Errorf("decodeAndSend() line unexpected diff (-want +got):\n%s", diff)
 			}
 		})
 	}
+}
+
+func TestLineReaderZeroCopyAndRotation(t *testing.T) {
+	lines := make(chan *logline.LogLine, 10)
+	// First read fills the 12-byte chunk with "aaaa\nbbbb\ncc" (partial "cc").
+	// Second read appends "dd\n" into a rotated chunk.
+	pr, pw := io.Pipe()
+	lr := NewLineReader("testPath", lines, pr, 12, nil)
+
+	go func() {
+		_, _ = pw.Write([]byte("aaaa\nbbbb\ncc"))
+		_, _ = pw.Write([]byte("dd\n"))
+		_ = pw.Close()
+	}()
+
+	if _, err := lr.ReadAndSend(context.Background()); err != nil {
+		t.Fatalf("first ReadAndSend: %v", err)
+	}
+	first1 := <-lines
+	first2 := <-lines
+	if string(first1.Line) != "aaaa" || string(first2.Line) != "bbbb" {
+		t.Fatalf("first batch got %q, %q; want %q, %q", first1.Line, first2.Line, "aaaa", "bbbb")
+	}
+	// Both lines from the first read should share the exact same backing array.
+	if &first1.Line[0] == &first2.Line[0] {
+		t.Fatalf("expected distinct offsets for first1 and first2")
+	}
+	if cap(first1.Line) < len(first1.Line)+1+len(first2.Line) {
+		t.Errorf("first1 and first2 do not appear to share a chunk backing array (cap=%d)", cap(first1.Line))
+	}
+
+	if _, err := lr.ReadAndSend(context.Background()); err != nil && !errors.Is(err, io.EOF) {
+		t.Fatalf("second ReadAndSend: %v", err)
+	}
+	second := <-lines
+	if string(second.Line) != "ccdd" {
+		t.Fatalf("rotated line got %q, want %q", second.Line, "ccdd")
+	}
+	// Already-sent lines must remain uncorrupted after rotation.
+	if string(first1.Line) != "aaaa" || string(first2.Line) != "bbbb" {
+		t.Errorf("previously sent lines mutated after rotation: got %q, %q", first1.Line, first2.Line)
+	}
+
+	first1.Release()
+	first2.Release()
+	second.Release()
+
+	// Finish twice must be safe and idempotent.
+	lr.Finish(context.Background())
+	lr.Finish(context.Background())
+	close(lines)
+}
+
+func TestLineReaderOversizedLine(t *testing.T) {
+	lines := make(chan *logline.LogLine, 5)
+	long := bytes.Repeat([]byte("a"), 50)
+	input := append(append([]byte{}, long...), '\n')
+	lr := NewLineReader("testPath", lines, bytes.NewReader(input), 8, nil)
+
+	for {
+		_, err := lr.ReadAndSend(context.Background())
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("ReadAndSend: %v", err)
+		}
+	}
+	lr.Finish(context.Background())
+	close(lines)
+
+	got := testutil.LinesReceived(lines)
+	if len(got) != 1 {
+		t.Fatalf("got %d lines, want 1", len(got))
+	}
+	if !bytes.Equal(got[0].Line, long) {
+		t.Errorf("got len=%d, want len=%d", len(got[0].Line), len(long))
+	}
+	got[0].Release()
 }
