@@ -60,17 +60,40 @@ func TestCounterAndLabeledCounter(t *testing.T) {
 		t.Fatalf("debug/vars test_telemetry_counter = %v, want 3", parsed["test_telemetry_counter"])
 	}
 
-	// Verify Prometheus collector exports the counter.
+	// Verify Prometheus collector exports the counter with derived desc.
 	reg := prometheus.NewRegistry()
-	desc := prometheus.NewDesc("test_telemetry_counter", "test counter", nil, nil)
-	reg.MustRegister(NewPrometheusCollector(map[string]*prometheus.Desc{
-		"test_telemetry_counter": desc,
-	}))
+	reg.MustRegister(NewPrometheusCollector("test_telemetry_counter", "test_telemetry_gauge", "test_telemetry_labeled"))
 	mfs, err := reg.Gather()
 	if err != nil {
 		t.Fatalf("Gather failed: %v", err)
 	}
-	if len(mfs) != 1 || mfs[0].GetName() != "test_telemetry_counter" {
-		t.Fatalf("unexpected metric families: %+v", mfs)
+	if len(mfs) != 3 {
+		t.Fatalf("got %d metric families, want 3: %+v", len(mfs), mfs)
+	}
+	gotNames := make(map[string]string, len(mfs))
+	for _, mf := range mfs {
+		gotNames[mf.GetName()] = mf.GetHelp()
+	}
+	for name, wantHelp := range map[string]string{
+		"test_telemetry_counter": "test counter",
+		"test_telemetry_gauge":   "test gauge",
+		"test_telemetry_labeled": "test labeled",
+	} {
+		if gotHelp, ok := gotNames[name]; !ok {
+			t.Fatalf("missing metric family %q in %+v", name, mfs)
+		} else if gotHelp != wantHelp {
+			t.Fatalf("metric %q help = %q, want %q", name, gotHelp, wantHelp)
+		}
+	}
+
+	// Verify zero-arg NewPrometheusCollector exports all registered metrics.
+	allReg := prometheus.NewRegistry()
+	allReg.MustRegister(NewPrometheusCollector())
+	allMFs, err := allReg.Gather()
+	if err != nil {
+		t.Fatalf("allReg.Gather failed: %v", err)
+	}
+	if len(allMFs) < 3 {
+		t.Fatalf("got %d metric families from zero-arg collector, want at least 3", len(allMFs))
 	}
 }
