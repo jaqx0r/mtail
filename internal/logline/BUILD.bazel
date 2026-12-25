@@ -1,8 +1,14 @@
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "logline",
     srcs = ["logline.go"],
     importpath = "github.com/jaqx0r/mtail/internal/logline",
     visibility = ["//:__subpackages__"],
+)
+
+go_test(
+    name = "logline_test",
+    srcs = ["logline_test.go"],
+    embed = [":logline"],
 )

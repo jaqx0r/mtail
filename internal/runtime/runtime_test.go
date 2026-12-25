@@ -110,17 +110,17 @@ func TestLogLineFilter(t *testing.T) {
 			lines: []*logline.LogLine{
 				{
 					Filenamehash: 12345,
-					Line:         "This is a valid log line",
+					Line:         []byte("This is a valid log line"),
 				},
 				{
 					Filenamehash: 67890,
-					Line:         "This log line should be ignored",
+					Line:         []byte("This log line should be ignored"),
 				},
 			},
 			expected: []*logline.LogLine{
 				{
 					Filenamehash: 12345,
-					Line:         "This is a valid log line",
+					Line:         []byte("This is a valid log line"),
 				},
 			},
 			logmappings: map[uint32]struct{}{
@@ -132,21 +132,21 @@ func TestLogLineFilter(t *testing.T) {
 			lines: []*logline.LogLine{
 				{
 					Filenamehash: 12345,
-					Line:         "This is a valid log line",
+					Line:         []byte("This is a valid log line"),
 				},
 				{
 					Filenamehash: 67890,
-					Line:         "This is a valid log line",
+					Line:         []byte("This is a valid log line"),
 				},
 			},
 			expected: []*logline.LogLine{
 				{
 					Filenamehash: 12345,
-					Line:         "This is a valid log line",
+					Line:         []byte("This is a valid log line"),
 				},
 				{
 					Filenamehash: 67890,
-					Line:         "This is a valid log line",
+					Line:         []byte("This is a valid log line"),
 				},
 			},
 			logmappings: map[uint32]struct{}{
@@ -159,13 +159,13 @@ func TestLogLineFilter(t *testing.T) {
 			lines: []*logline.LogLine{
 				{
 					Filenamehash: 12345,
-					Line:         "This is a valid log line",
+					Line:         []byte("This is a valid log line"),
 				},
 			},
 			expected: []*logline.LogLine{
 				{
 					Filenamehash: 12345,
-					Line:         "This is a valid log line",
+					Line:         []byte("This is a valid log line"),
 				},
 			},
 			logmappings: map[uint32]struct{}{}, // empty to all logs match

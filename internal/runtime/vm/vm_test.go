@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unsafe"
@@ -39,7 +40,7 @@ var instructions = []struct {
 		[]string{},
 		[]interface{}{},
 		[]interface{}{true},
-		thread{pc: 0, matches: []matchResult{{text: "aaaab", indices: []int{0, 5}}}},
+		thread{pc: 0, matches: []matchResult{{text: []byte("aaaab"), indices: []int{0, 5}}}},
 	},
 	{
 		"cmp lt",
@@ -616,7 +617,7 @@ func TestInstrs(t *testing.T) {
 				v.t.Push(item)
 			}
 			v.t.matches = make([]matchResult, len(obj.Regexps))
-			v.input = logline.New(context.Background(), testFilename, logline.GetHash(testFilename), "aaaab")
+			v.input = logline.New(context.Background(), testFilename, logline.GetHash(testFilename), []byte("aaaab"))
 			v.execute(&v.t, tc.i)
 			if v.terminate {
 				t.Fatalf("Execution failed, see info log.")
@@ -639,7 +640,7 @@ func makeVM(i code.Instr, m []*metrics.Metric) *VM {
 	v.t.stack = make([]interface{}, 0)
 	v.t.matches = make([]matchResult, 0)
 	v.t.keysBuf = make([]string, 64)
-	v.input = logline.New(context.Background(), testFilename, logline.GetHash(testFilename), "aaaab")
+	v.input = logline.New(context.Background(), testFilename, logline.GetHash(testFilename), []byte("aaaab"))
 	return v
 }
 
@@ -1009,7 +1010,7 @@ func TestProcessLogLineDoesNotPinLargeCaptureGroup(t *testing.T) {
 	capture := large[offset+1 : offset+4] // "KEY" — shares backing with large
 	origPtr := unsafe.StringData(capture)
 
-	v.ProcessLogLine(context.Background(), logline.New(context.Background(), "test", 0, large))
+	v.ProcessLogLine(context.Background(), logline.New(context.Background(), "test", 0, []byte(large)))
 	runtime.KeepAlive(large) // ensure large survives until ProcessLogLine completes
 
 	// Retrieve the stored label value.
@@ -1035,7 +1036,7 @@ func TestProcessLogLineDoesNotPinLargeCaptureGroup(t *testing.T) {
 func TestProcessLogLineClearsInput(t *testing.T) {
 	obj := &code.Object{Program: []code.Instr{}} // empty program returns immediately
 	v := New("leaktest", obj, nil)
-	line := logline.New(context.Background(), "test", 0, "hello world")
+	line := logline.New(context.Background(), "test", 0, []byte("hello world"))
 
 	v.ProcessLogLine(context.Background(), line)
 	if v.input != nil {
@@ -1075,7 +1076,7 @@ func TestVMInstructionLimit(t *testing.T) {
 	}
 	obj := &code.Object{Program: prog}
 	v := New("limit_test", obj, nil)
-	v.ProcessLogLine(context.Background(), logline.New(context.Background(), "test", 0, "line"))
+	v.ProcessLogLine(context.Background(), logline.New(context.Background(), "test", 0, []byte("line")))
 	if !strings.Contains(v.RuntimeErrorString(), "exceeded maximum instruction count") {
 		t.Errorf("Expected instruction count limit error, got %q", v.RuntimeErrorString())
 	}
@@ -1146,14 +1147,14 @@ func TestStrptimeCaprefBounds(t *testing.T) {
 		},
 		{
 			name:        "capture group out of range",
-			matches:     []matchResult{{text: "2026-01-01", indices: []int{0, 10}}},
+			matches:     []matchResult{{text: []byte("2026-01-01"), indices: []int{0, 10}}},
 			reIndex:     0,
 			capIndex:    1,
 			errContains: "Not enough capture groups matched",
 		},
 		{
 			name:        "negative capture group",
-			matches:     []matchResult{{text: "2026-01-01", indices: []int{0, 10}}},
+			matches:     []matchResult{{text: []byte("2026-01-01"), indices: []int{0, 10}}},
 			reIndex:     0,
 			capIndex:    -1,
 			errContains: "Not enough capture groups matched",
@@ -1377,7 +1378,7 @@ func BenchmarkProcessLogLine(b *testing.B) {
 	}
 	v := New("bench", obj, nil)
 	ctx := context.Background()
-	line := logline.New(ctx, "test", 0, "hello world")
+	line := logline.New(ctx, "test", 0, []byte("hello world"))
 	b.ReportAllocs()
 	b.ResetTimer()
 	for n := 0; n < b.N; n++ {
@@ -1392,7 +1393,7 @@ func BenchmarkProcessLogLineEmpty(b *testing.B) {
 	}
 	v := New("bench_empty", obj, nil)
 	ctx := context.Background()
-	line := logline.New(ctx, "test", 0, "hello world")
+	line := logline.New(ctx, "test", 0, []byte("hello world"))
 	b.ReportAllocs()
 	b.ResetTimer()
 	for n := 0; n < b.N; n++ {
@@ -1407,7 +1408,7 @@ func BenchmarkProcessLogLineEmptyAfterGC(b *testing.B) {
 	}
 	v := New("bench_gc", obj, nil)
 	ctx := context.Background()
-	line := logline.New(ctx, "test", 0, "hello world")
+	line := logline.New(ctx, "test", 0, []byte("hello world"))
 	b.ReportAllocs()
 	b.ResetTimer()
 	for n := 0; n < b.N; n++ {
@@ -1417,5 +1418,51 @@ func BenchmarkProcessLogLineEmptyAfterGC(b *testing.B) {
 			b.StartTimer()
 		}
 		v.ProcessLogLine(ctx, line)
+	}
+}
+
+func TestProcessLogLineReleasesChunkAndCopiesCaptures(t *testing.T) {
+	var pool sync.Pool
+	c := logline.AcquireChunk(&pool, 64)
+	c.Buf = append(c.Buf, "hello"...)
+
+	re := regexp.MustCompile(`(\w+)`)
+	m := metrics.NewMetric("t", "test", metrics.Text, metrics.String)
+	obj := &code.Object{
+		Regexps: []*regexp.Regexp{re},
+		Metrics: []*metrics.Metric{m},
+		Program: []code.Instr{
+			{Opcode: code.Match, Operand: 0},
+			{Opcode: code.Jnm, Operand: 6},
+			{Opcode: code.Mload, Operand: 0},
+			{Opcode: code.Dload, Operand: 0},
+			{Opcode: code.Push, Operand: 0},
+			{Opcode: code.Capref, Operand: 1},
+			{Opcode: code.Sset, Operand: nil},
+		},
+	}
+	v := New("test", obj, nil)
+
+	line := logline.NewWithChunk(context.Background(), "test", 0, c.Buf, c)
+	// Drop reader ref so only line holds c.
+	c.Release()
+
+	v.ProcessLogLine(context.Background(), line)
+
+	// Chunk must be returned to the pool after ProcessLogLine completes.
+	reused := logline.AcquireChunk(&pool, 64)
+	if reused != c {
+		t.Fatalf("chunk was not returned to pool after ProcessLogLine")
+	}
+	// Overwrite the pooled chunk buffer to prove the stored text metric copied.
+	reused.Buf = append(reused.Buf, "XXXXX"...)
+	reused.Release()
+
+	d, err := m.GetDatum()
+	if err != nil {
+		t.Fatalf("GetDatum: %v", err)
+	}
+	if got := datum.GetString(d); got != "hello" {
+		t.Errorf("stored text metric = %q after chunk overwrite, want %q", got, "hello")
 	}
 }

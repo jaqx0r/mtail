@@ -69,9 +69,9 @@ func TestTailerOpenRetries(t *testing.T) {
 
 	received := testutil.LinesReceived(ta.lines)
 	expected := []*logline.LogLine{
-		{Context: context.Background(), Filename: logfile, Line: "", Filenamehash: logline.GetHash(logfile)},
+		{Context: context.Background(), Filename: logfile, Line: []byte(""), Filenamehash: logline.GetHash(logfile)},
 	}
-	testutil.ExpectNoDiff(t, expected, received, testutil.IgnoreFields(logline.LogLine{}, "Context"))
+	testutil.ExpectNoDiff(t, expected, received, testutil.IgnoreFields(logline.LogLine{}, "Context"), testutil.IgnoreUnexported(logline.LogLine{}))
 }
 
 func TestAddStdin(t *testing.T) {
@@ -92,7 +92,7 @@ func TestAddStdin(t *testing.T) {
 
 	received := testutil.LinesReceived(ta.lines)
 	expected := []*logline.LogLine{
-		{Context: context.Background(), Filename: "-", Line: "content", Filenamehash: logline.GetHash("-")},
+		{Context: context.Background(), Filename: "-", Line: []byte("content"), Filenamehash: logline.GetHash("-")},
 	}
-	testutil.ExpectNoDiff(t, expected, received, testutil.IgnoreFields(logline.LogLine{}, "Context"))
+	testutil.ExpectNoDiff(t, expected, received, testutil.IgnoreFields(logline.LogLine{}, "Context"), testutil.IgnoreUnexported(logline.LogLine{}))
 }

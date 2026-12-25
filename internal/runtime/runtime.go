@@ -331,11 +331,13 @@ func New(lines <-chan *logline.LogLine, wg *sync.WaitGroup, programPath string, 
 			for prog := range r.handles {
 				if _, ok := r.logmappings[prog][line.Filenamehash]; ok || len(r.logmappings[prog]) == 0 {
 					ProgLinesCount.Add(prog, 1)
+					line.Retain()
 					r.handles[prog].lines <- line
 				}
 			}
 			r.logmappingsMu.RUnlock()
 			r.handleMu.RUnlock()
+			line.Release()
 		}
 		glog.Info("END OF LINE")
 		glog.Infof("processed %s lines", LineCount.String())

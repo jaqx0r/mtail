@@ -1435,7 +1435,7 @@ func TestRuntimeEndToEnd(t *testing.T) {
 			lineCount := 0
 			for scanner.Scan() {
 				lineCount++
-				lines <- logline.New(context.Background(), tc.name, logline.GetHash(tc.name), scanner.Text())
+				lines <- logline.New(context.Background(), tc.name, logline.GetHash(tc.name), scanner.Bytes())
 			}
 			close(lines)
 			wg.Wait()

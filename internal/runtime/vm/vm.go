@@ -78,7 +78,7 @@ var (
 )
 
 type matchResult struct {
-	text    string
+	text    []byte
 	indices []int
 }
 
@@ -86,7 +86,7 @@ func (m matchResult) captureGroup(n int) string {
 	if m.indices[2*n] == -1 {
 		return ""
 	}
-	return m.text[m.indices[2*n]:m.indices[2*n+1]]
+	return string(m.text[m.indices[2*n]:m.indices[2*n+1]])
 }
 
 type thread struct {
@@ -406,7 +406,7 @@ func (v *VM) execute(t *thread, i code.Instr) {
 		index := i.Operand.(int)
 		t.matches[index] = matchResult{
 			text:    v.input.Line,
-			indices: v.re[index].FindStringSubmatchIndex(v.input.Line),
+			indices: v.re[index].FindSubmatchIndex(v.input.Line),
 		}
 		t.Push(t.matches[index].indices != nil)
 
@@ -419,7 +419,7 @@ func (v *VM) execute(t *thread, i code.Instr) {
 			return
 		}
 		t.matches[index] = matchResult{
-			text:    line,
+			text:    []byte(line),
 			indices: v.re[index].FindStringSubmatchIndex(line),
 		}
 		t.Push(t.matches[index].indices != nil)
@@ -1062,6 +1062,7 @@ func (v *VM) ProcessLogLine(_ context.Context, line *logline.LogLine) {
 	defer func() {
 		LineProcessingDurations.WithLabelValues(v.name).Observe(time.Since(start).Seconds())
 	}()
+	defer line.Release()
 	defer func() {
 		v.input = nil
 		v.t.pc = 0
@@ -1141,7 +1142,7 @@ func New(name string, obj *code.Object, env Env, opts ...Option) *VM {
 		savedProg := v.prog
 		v.prog = obj.InitProgram
 		// Set a dummy input so errorf() can safely reference v.input.Filename and v.input.Line.
-		v.input = &logline.LogLine{Filename: v.name, Line: "<init>"}
+		v.input = &logline.LogLine{Filename: v.name, Line: []byte("<init>")}
 		var initInstructionsRun int
 		for v.t.pc = 0; v.t.pc < len(v.prog); {
 			initInstructionsRun++

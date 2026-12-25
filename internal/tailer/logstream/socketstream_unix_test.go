@@ -47,7 +47,7 @@ func TestSocketStreamReadCompletedBecauseSocketClosed(t *testing.T) {
 			testutil.FatalIfErr(t, err)
 
 			expected := []*logline.LogLine{
-				{Context: context.TODO(), Filename: sockName, Line: "1", Filenamehash: logline.GetHash(sockName)},
+				{Context: context.TODO(), Filename: sockName, Line: []byte("1"), Filenamehash: logline.GetHash(sockName)},
 			}
 			checkLineDiff := testutil.ExpectLinesReceivedNoDiff(t, expected, ss.Lines())
 
@@ -106,9 +106,9 @@ func TestSocketStreamReadCompletedBecauseCancel(t *testing.T) {
 			// Read from Lines to synchronise with the stream goroutine: this
 			// blocks until the stream has consumed the data, proving it read
 			// "1\n" from the socket before we cancel.
-			expected := &logline.LogLine{Context: context.TODO(), Filename: sockName, Line: "1", Filenamehash: logline.GetHash(sockName)}
+			expected := &logline.LogLine{Context: context.TODO(), Filename: sockName, Line: []byte("1"), Filenamehash: logline.GetHash(sockName)}
 			received := <-ss.Lines()
-			testutil.ExpectNoDiff(t, expected, received, testutil.IgnoreFields(logline.LogLine{}, "Context"))
+			testutil.ExpectNoDiff(t, expected, received, testutil.IgnoreFields(logline.LogLine{}, "Context"), testutil.IgnoreUnexported(logline.LogLine{}))
 
 			cancel() // This cancellation should cause the stream to shut down.
 			wg.Wait()
