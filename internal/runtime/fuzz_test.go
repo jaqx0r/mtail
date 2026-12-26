@@ -24,9 +24,7 @@ const SEP = "␤"
 const dumpDebug = false
 
 func FuzzE2E(f *testing.F) {
-	// We need to successfully parse flags to initialize the glog logger used
-	// by the compiler, but the fuzzer gets called with flags captured by the
-	// libfuzzer main, which we don't want to intercept here.
+	// Parse an empty flag set so flag.Parsed() is true for any code that checks it.
 	flag.CommandLine.Parse([]string{})
 
 	entries, err := os.ReadDir("fuzz")

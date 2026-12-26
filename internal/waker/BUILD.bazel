@@ -9,7 +9,6 @@ go_library(
     ],
     importpath = "github.com/jaqx0r/mtail/internal/waker",
     visibility = ["//:__subpackages__"],
-    deps = ["@com_github_golang_glog//:glog"],
 )
 
 go_test(

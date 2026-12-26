@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"sort"
@@ -18,7 +19,6 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/telemetry"
 	"github.com/pkg/errors"
@@ -255,7 +255,7 @@ func (e *Exporter) writeSocketMetrics(c io.Writer, f formatter, exportTotal *tel
 		for l := range lc {
 			line := f(e.hostname, m, l, e.pushInterval)
 			n, err := fmt.Fprint(c, line)
-			glog.V(2).Infof("Sent %d bytes\n", n)
+			slog.Debug("Sent bytes", "bytes", n)
 			if err == nil {
 				exportSuccess.Add(1)
 			} else {
@@ -270,24 +270,24 @@ func (e *Exporter) writeSocketMetrics(c io.Writer, f formatter, exportTotal *tel
 // PushMetrics sends metrics to each of the configured services.
 func (e *Exporter) PushMetrics() {
 	for _, target := range e.pushTargets {
-		glog.V(2).Infof("pushing to %s", target.addr)
+		slog.Debug("pushing metrics", "addr", target.addr)
 		d := net.Dialer{Timeout: *writeDeadline}
 		conn, err := d.DialContext(e.ctx, target.net, target.addr)
 		if err != nil {
-			glog.Infof("pusher dial error: %s", err)
+			slog.Info("pusher dial error", "err", err)
 			continue
 		}
 		err = conn.SetDeadline(time.Now().Add(*writeDeadline))
 		if err != nil {
-			glog.Infof("Couldn't set deadline on connection: %s", err)
+			slog.Info("Couldn't set deadline on connection", "err", err)
 		}
 		err = e.writeSocketMetrics(conn, target.f, target.total, target.success)
 		if err != nil {
-			glog.Infof("pusher write error: %s", err)
+			slog.Info("pusher write error", "err", err)
 		}
 		err = conn.Close()
 		if err != nil {
-			glog.Infof("connection close failed: %s", err)
+			slog.Info("connection close failed", "err", err)
 		}
 	}
 }
@@ -295,7 +295,7 @@ func (e *Exporter) PushMetrics() {
 // StartMetricPush pushes metrics to the configured services each interval.
 func (e *Exporter) StartMetricPush() {
 	if e.exportDisabled {
-		glog.Info("Export loop disabled.")
+		slog.Info("Export loop disabled.")
 		return
 	}
 	if len(e.pushTargets) == 0 {
@@ -308,7 +308,7 @@ func (e *Exporter) StartMetricPush() {
 	go func() {
 		defer e.wg.Done()
 		<-e.initDone
-		glog.Info("Started metric push.")
+		slog.Info("Started metric push.")
 		ticker := time.NewTicker(e.pushInterval)
 		defer ticker.Stop()
 		for {

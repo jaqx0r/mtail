@@ -5,12 +5,12 @@ package tailer
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/logline"
 	"github.com/jaqx0r/mtail/internal/testutil"
 	"github.com/jaqx0r/mtail/internal/waker"
@@ -189,7 +189,7 @@ func TestTailerUnreadableFile(t *testing.T) {
 
 	logCountCheck := testutil.ExpectTelemetryDeltaWithDeadline(t, "log_count", 1)
 
-	glog.Info("create logs")
+	slog.Info("create logs")
 	testutil.FatalIfErr(t, os.Symlink("/nonexistent", brokenlog))
 	f := testutil.TestOpenFile(t, goodlog)
 	defer f.Close()

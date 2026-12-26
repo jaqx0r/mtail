@@ -1416,9 +1416,6 @@ client=192.168.1.14/24
 
 func TestRuntimeEndToEnd(t *testing.T) {
 	testutil.SkipIfShort(t)
-	if testing.Verbose() {
-		testutil.SetFlag(t, "vmodule", "vm=2,loader=2,checker=2")
-	}
 	for _, tc := range vmTests {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {

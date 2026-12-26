@@ -5,12 +5,12 @@ package mtail_test
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/mtail"
 	"github.com/jaqx0r/mtail/internal/testutil"
 )
@@ -38,7 +38,7 @@ func TestLogRotationBySoftLinkChange(t *testing.T) {
 			defer trueLog1.Close()
 
 			testutil.FatalIfErr(t, os.Symlink(logFilepath+".true1", logFilepath))
-			glog.Info("symlinked")
+			slog.Info("symlinked")
 			m.AwakenPatternPollers(1, 1)
 			m.AwakenLogStreams(1, 1)
 

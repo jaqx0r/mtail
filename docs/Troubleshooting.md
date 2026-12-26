@@ -32,12 +32,7 @@ make install
 
 ## Compilation problems
 
-Compilation problems will be emitted to the standard INFO log
-
- * which is visible either on stderr if `mtail` is run with the `--logtostderr` flag
- * which is stored in the location provided by the `--log_dir` flag (usually, /tmp)
-
-(The behaviour of glog is documented in https://github.com/golang/glog)
+Compilation problems will be emitted to stderr using Go's `log/slog` structured logger.
 
 Errors for the most recent version of the program will also be displayed on the
 standard status page (served over HTTP at port 3903 by default) in the *Program Loader* section.
@@ -115,9 +110,7 @@ To analyse memory allocations under realistic load:
     bazel-bin/cmd/mtail/mtail_/mtail \
       --progs examples/ \
       --logs /tmp/mtail_pprof_log \
-      --poll_interval 50ms \
-      --logtostderr \
-      --stderrthreshold 0 &
+      --poll_interval 50ms &
     ```
 
 3.  Feed test log data in a loop to simulate continuous traffic:
@@ -175,10 +168,8 @@ The legacy OpenCensus flags `--jaeger_endpoint` and `--trace_sample_period` are 
 
 ## Deployment problems
 
-The INFO log at `/tmp/mtail.INFO` by default contains lots of information about
-any errors encountered.  Adding the `-v=2` flag raises the verbosity.  See the
-[glog](https://github.com/golang/glog) manual for more logging flag options.
+Logs are emitted to stderr using Go's `log/slog` structured logger.
 
-The `one_shot` and `logtostderr` flags may come in helpful for quickly
+The `one_shot` flag may come in helpful for quickly
 launching mtail in non-daemon mode in order to flush out deployment issues like
 permissions problems.

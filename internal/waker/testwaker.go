@@ -5,9 +5,8 @@ package waker
 
 import (
 	"context"
+	"log/slog"
 	"sync"
-
-	"github.com/golang/glog"
 )
 
 // A testWaker is used to manually signal to idle routines it's time to look
@@ -51,7 +50,7 @@ func NewTest(ctx context.Context, wait int, name string) (Waker, WakeFunc) {
 	initDone := make(chan struct{})
 	go func() {
 		defer close(initDone)
-		glog.Infof("TestWaker(%s) init waiting for %d wakees to call Wake()", t.name, wait)
+		slog.Info("TestWaker init waiting for wakees to call Wake()", "name", t.name, "wait", wait)
 		for i := 0; i < wait; i++ {
 			<-t.wakeeDone
 		}
@@ -61,22 +60,22 @@ func NewTest(ctx context.Context, wait int, name string) (Waker, WakeFunc) {
 	// wait is the number of wakees to wait for before returning.
 	awaken := func(wake, wait int) {
 		<-initDone
-		glog.InfoDepthf(1, "TestWaker(%s) yielding to Wakee", t.name)
+		slog.Info("TestWaker yielding to Wakee", "name", t.name)
 		for i := 0; i < wake; i++ {
 			t.waiting <- struct{}{}
 		}
 		// First wait for `t.n` wakees to have called `Wake`, synchronising them.
-		glog.InfoDepthf(1, "TestWaker(%s) waiting for %d wakees to receive from the wake chan", t.name, wake)
+		slog.Info("TestWaker waiting for wakees to receive from the wake chan", "name", t.name, "wake", wake)
 		for i := 0; i < wake; i++ {
 			<-t.wakeeReady
 		}
 		t.broadcastWakeAndReset()
 		// Now `awaken` blocks here, as we wait for them in turn to return to another call to Wake, in their polling loops.  We wait for only a count of `after` routines this time, as some may exit.
-		glog.InfoDepthf(1, "TestWaker(%s) waiting for %d wakees to call Wake()", t.name, wait)
+		slog.Info("TestWaker waiting for wakees to call Wake()", "name", t.name, "wait", wait)
 		for i := 0; i < wait; i++ {
 			<-t.wakeeDone
 		}
-		glog.InfoDepthf(1, "TestWaker(%s): Wakees returned, yielding to TestWaker", t.name)
+		slog.Info("TestWaker: Wakees returned, yielding to TestWaker", "name", t.name)
 	}
 	return t, awaken
 }
@@ -86,7 +85,7 @@ func (t *testWaker) Wake() (w <-chan struct{}) {
 	t.mu.Lock()
 	w = t.wake
 	t.mu.Unlock()
-	glog.InfoDepthf(1, "Wakee on TestWaker(%s) waiting for wakeup on chan %p", t.name, w)
+	slog.Info("Wakee on TestWaker waiting for wakeup", "name", t.name, "chan", w)
 	// Background this so we can return the wake channel.
 	// The wakeFunc won't close the channel until this completes.
 	go func() {
@@ -115,10 +114,10 @@ func (t *testWaker) Wake() (w <-chan struct{}) {
 func (t *testWaker) broadcastWakeAndReset() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	glog.Infof("TestWaker(%s) broadcasting wake to chan %p", t.name, t.wake)
+	slog.Info("TestWaker broadcasting wake", "name", t.name, "chan", t.wake)
 	close(t.wake)
 	t.wake = make(chan struct{})
-	glog.Infof("TestWaker(%s) wake channel reset to chan %p", t.name, t.wake)
+	slog.Info("TestWaker wake channel reset", "name", t.name, "chan", t.wake)
 }
 
 // alwaysWaker never blocks the wakee.

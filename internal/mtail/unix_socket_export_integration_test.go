@@ -4,11 +4,11 @@
 package mtail_test
 
 import (
+	"log/slog"
 	"net"
 	"path/filepath"
 	"testing"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/mtail"
 	"github.com/jaqx0r/mtail/internal/testutil"
 )
@@ -20,7 +20,7 @@ func TestBasicUNIXSockets(t *testing.T) {
 
 	mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(tmpDir+"/*"), mtail.ProgramPath("../../examples/linecount.mtail"), mtail.BindUnixSocket(sockListenAddr))
 
-	glog.Infof("check that server is listening")
+	slog.Info("check that server is listening")
 
 	addr, err := net.ResolveUnixAddr("unix", sockListenAddr)
 	testutil.FatalIfErr(t, err)

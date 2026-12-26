@@ -12,11 +12,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"os"
 	"sync"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/logline"
 	"github.com/jaqx0r/mtail/internal/telemetry"
 	"github.com/jaqx0r/mtail/internal/waker"
@@ -84,12 +84,12 @@ func New(ctx context.Context, wg *sync.WaitGroup, waker waker.Waker, pathname st
 	if err != nil {
 		return nil, err
 	}
-	glog.Infof("Parsed url as %v", u)
+	slog.Info("Parsed url", "url", u)
 
 	path := pathname
 	switch u.Scheme {
 	default:
-		glog.V(2).Infof("%v: %q in path pattern %q, treating as path", ErrUnsupportedURLScheme, u.Scheme, pathname)
+		slog.Debug("unsupported URL scheme in path pattern, treating as path", "err", ErrUnsupportedURLScheme, "scheme", u.Scheme, "pattern", pathname)
 	case "unixgram":
 		return newDgramStream(ctx, wg, waker, u.Scheme, u.Path, oneShot)
 	case "unix":

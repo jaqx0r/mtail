@@ -7,12 +7,12 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"sync"
 	"syscall"
 	"time"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/logline"
 	"github.com/jaqx0r/mtail/internal/telemetry"
 	"github.com/jaqx0r/mtail/internal/waker"
@@ -71,7 +71,7 @@ func (fs *fileStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 		return err
 	}
 	logOpens.Add(fs.sourcename, 1)
-	glog.V(2).Infof("stream(%s): opened new file", fs.sourcename)
+	slog.Debug("opened new file", "stream", fs.sourcename)
 	if !streamFromStart {
 		// Normal operation for first stream is to ignore the past, and seek to
 		// EOF immediately to start tailing.
@@ -79,11 +79,11 @@ func (fs *fileStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 			logErrors.Add(fs.sourcename, 1)
 			if cerr := fd.Close(); cerr != nil {
 				logErrors.Add(fs.sourcename, 1)
-				glog.Infof("stream(%s): closing file: %v", fs.sourcename, cerr)
+				slog.Info("closing file failed", "stream", fs.sourcename, "err", cerr)
 			}
 			return err
 		}
-		glog.V(2).Infof("stream(%s): seeked to end", fs.sourcename)
+		slog.Debug("seeked to end", "stream", fs.sourcename)
 	}
 
 	lr := NewLineReader(fs.sourcename, fs.lines, fd, defaultReadBufferSize, fs.cancel)
@@ -94,11 +94,11 @@ func (fs *fileStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 	go func() {
 		defer wg.Done()
 		defer func() {
-			glog.V(2).Infof("stream(%s): read total %d bytes", fs.sourcename, total)
-			glog.V(2).Infof("stream(%s): closing file descriptor", fs.sourcename)
+			slog.Debug("read total bytes", "stream", fs.sourcename, "total", total)
+			slog.Debug("closing file descriptor", "stream", fs.sourcename)
 			if err := fd.Close(); err != nil {
 				logErrors.Add(fs.sourcename, 1)
-				glog.Infof("stream(%s): closing file: %v", fs.sourcename, err)
+				slog.Info("closing file failed", "stream", fs.sourcename, "err", err)
 			}
 			logCloses.Add(fs.sourcename, 1)
 		}()
@@ -106,7 +106,7 @@ func (fs *fileStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 		for {
 			// Blocking read but regular files will return EOF straight away.
 			count, err := lr.ReadAndSend(ctx)
-			glog.V(2).Infof("stream(%s): read %d bytes, err is %v", fs.sourcename, count, err)
+			slog.Debug("read from file", "stream", fs.sourcename, "bytes", count, "err", err)
 
 			if count > 0 {
 				total += count
@@ -120,42 +120,42 @@ func (fs *fileStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 			if err != nil && !errors.Is(err, io.EOF) {
 				logErrors.Add(fs.sourcename, 1)
 				if errors.Is(err, syscall.ESTALE) {
-					glog.Infof("stream(%s): reopening stream due to %s", fs.sourcename, err)
+					slog.Info("reopening stream due to stale handle", "stream", fs.sourcename, "err", err)
 					// Rate-limit ESTALE retries to prevent CPU thrashing
 					// on NFS when the stale handle condition persists.
 					time.Sleep(time.Second)
 					newfi, serr := os.Stat(fs.pathname)
 					if serr != nil {
-						glog.Infof("stream(%s): stat after ESTALE: %v", fs.sourcename, serr)
+						slog.Info("stat after ESTALE failed", "stream", fs.sourcename, "err", serr)
 						close(fs.lines)
 						return
 					}
 					if nerr := fs.stream(ctx, wg, waker, newfi, oneShot, true); nerr != nil {
-						glog.Infof("stream(%s): new stream: %v", fs.sourcename, nerr)
+						slog.Info("new stream failed", "stream", fs.sourcename, "err", nerr)
 						close(fs.lines)
 					}
 					return
 				}
-				glog.Infof("stream(%s): read error: %v", fs.sourcename, err)
+				slog.Info("read error", "stream", fs.sourcename, "err", err)
 			}
 
 			// If we have read no bytes and are at EOF, check for truncation and rotation.
 			if errors.Is(err, io.EOF) && count == 0 {
-				glog.V(2).Infof("stream(%s): eof an no bytes", fs.sourcename)
+				slog.Debug("eof and no bytes", "stream", fs.sourcename)
 				// Both rotation and truncation need to stat, so check for
 				// rotation first.  It is assumed that rotation is the more
 				// common change pattern anyway.
 				newfi, serr := os.Stat(fs.pathname)
 				if serr != nil {
-					glog.Infof("stream(%s): stat error: %v", serr)
+					slog.Info("stat error", "stream", fs.sourcename, "err", serr)
 					if errors.Is(serr, syscall.ESTALE) {
-						glog.V(2).Infof("stream(%s): stale NFS handle on stat, exiting", fs.sourcename)
+						slog.Debug("stale NFS handle on stat, exiting", "stream", fs.sourcename)
 						lr.Finish(ctx)
 						close(fs.lines)
 						return
 					}
 					if os.IsNotExist(serr) {
-						glog.V(2).Infof("stream(%s): source no longer exists, exiting", fs.sourcename)
+						slog.Debug("source no longer exists, exiting", "stream", fs.sourcename)
 						lr.Finish(ctx)
 						close(fs.lines)
 						return
@@ -165,7 +165,7 @@ func (fs *fileStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 				}
 				if !os.SameFile(fi, newfi) {
 					logRotations.Add(fs.sourcename, 1)
-					glog.V(2).Infof("stream(%s): adding a new file routine", fs.sourcename)
+					slog.Debug("adding a new file routine", "stream", fs.sourcename)
 					_, rspan := logstreamTracer.Start(ctx, "logstream.file.rotate")
 					if rspan.IsRecording() {
 						rspan.SetAttributes(attribute.String("log.path", fs.pathname))
@@ -174,7 +174,7 @@ func (fs *fileStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 					if nerr := fs.stream(ctx, wg, waker, newfi, oneShot, true); nerr != nil {
 						rspan.RecordError(nerr)
 						rspan.SetStatus(codes.Error, nerr.Error())
-						glog.Info("stream(%s): new stream: %v", fs.sourcename, nerr)
+						slog.Info("new stream failed", "stream", fs.sourcename, "err", nerr)
 						close(fs.lines)
 					}
 					rspan.End()
@@ -184,11 +184,11 @@ func (fs *fileStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 				currentOffset, serr := fd.Seek(0, io.SeekCurrent)
 				if serr != nil {
 					logErrors.Add(fs.sourcename, 1)
-					glog.Info(serr)
+					slog.Info("seek failed", "stream", fs.sourcename, "err", serr)
 					continue
 				}
-				glog.V(2).Infof("stream(%s): current seek is %d", fs.sourcename, currentOffset)
-				glog.V(2).Infof("stream(%s): new size is %d", fs.sourcename, newfi.Size())
+				slog.Debug("current seek offset", "stream", fs.sourcename, "offset", currentOffset)
+				slog.Debug("new file size", "stream", fs.sourcename, "size", newfi.Size())
 				// We know that newfi is from the current file.  Truncation can
 				// only be detected if the new file is currently shorter than
 				// the current seek offset.  In test this can be a race, but in
@@ -196,7 +196,7 @@ func (fs *fileStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 				// than the previous after rotation in the time it takes for
 				// mtail to notice.
 				if newfi.Size() < currentOffset {
-					glog.V(2).Infof("stream(%s): truncate? currentoffset is %d and size is %d", fs.sourcename, currentOffset, newfi.Size())
+					slog.Debug("truncate detected", "stream", fs.sourcename, "offset", currentOffset, "size", newfi.Size())
 					_, tspan := logstreamTracer.Start(ctx, "logstream.file.truncate")
 					if tspan.IsRecording() {
 						tspan.SetAttributes(attribute.String("log.path", fs.pathname))
@@ -208,10 +208,10 @@ func (fs *fileStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 						tspan.RecordError(serr)
 						tspan.SetStatus(codes.Error, serr.Error())
 						logErrors.Add(fs.sourcename, 1)
-						glog.Infof("stream(%s): seek: %v", fs.sourcename, serr)
+						slog.Info("seek failed", "stream", fs.sourcename, "err", serr)
 					}
 					tspan.End()
-					glog.V(2).Infof("stream(%s): Seeked to %d", fs.sourcename, p)
+					slog.Debug("seeked after truncate", "stream", fs.sourcename, "offset", p)
 					fileTruncates.Add(fs.sourcename, 1)
 					continue
 				}
@@ -223,14 +223,14 @@ func (fs *fileStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 			if errors.Is(err, io.EOF) {
 				if oneShot == OneShotEnabled {
 					// Exit now, because oneShot means read only to EOF.
-					glog.V(2).Infof("stream(%s): EOF in one shot mode, exiting", fs.sourcename)
+					slog.Debug("EOF in one shot mode, exiting", "stream", fs.sourcename)
 					lr.Finish(ctx)
 					close(fs.lines)
 					return
 				}
 				select {
 				case <-ctx.Done():
-					glog.V(2).Infof("stream(%s): context has been cancelled, exiting", fs.sourcename)
+					slog.Debug("context has been cancelled, exiting", "stream", fs.sourcename)
 					lr.Finish(ctx)
 					close(fs.lines)
 					return
@@ -241,7 +241,7 @@ func (fs *fileStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 
 			// Don't exit, instead yield and wait for a termination signal or
 			// wakeup.
-			glog.V(2).Infof("stream(%s): waiting", fs.sourcename)
+			slog.Debug("waiting", "stream", fs.sourcename)
 			select {
 			case <-ctx.Done():
 				// Exit after next read attempt.
@@ -253,10 +253,10 @@ func (fs *fileStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 				// could argue exiting immediately is less surprising.
 				// Assumption is that this doesn't make a difference in
 				// production.
-				glog.V(2).Infof("stream(%s): context cancelled, exiting after next read timeout", fs.pathname)
+				slog.Debug("context cancelled, exiting after next read timeout", "pathname", fs.pathname)
 			case <-waker.Wake():
 				// sleep until next Wake()
-				glog.V(2).Infof("stream(%s): Wake received", fs.sourcename)
+				slog.Debug("wake received", "stream", fs.sourcename)
 			}
 		}
 	}()

@@ -22,13 +22,13 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/mtail"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/ast"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/checker"
@@ -155,11 +155,16 @@ func main() {
 	flag.Parse()
 
 	if *prog == "" {
-		glog.Exitf("No -prog given")
+		slog.Error("No -prog given")
+		os.Exit(1)
 	}
 
 	if *httpPort == "" {
-		glog.Exit(makeDot(*prog, os.Stdout))
+		if err := makeDot(*prog, os.Stdout); err != nil {
+			slog.Error("failed to generate dot output", "err", err)
+			os.Exit(1)
+		}
+		return
 	}
 
 	http.HandleFunc("/",
@@ -202,5 +207,5 @@ func main() {
 			}
 		})
 	http.HandleFunc("/favicon.ico", mtail.FaviconHandler)
-	glog.Info(http.ListenAndServe(fmt.Sprintf(":%s", *httpPort), nil))
+	slog.Info("http server stopped", "err", http.ListenAndServe(fmt.Sprintf(":%s", *httpPort), nil))
 }

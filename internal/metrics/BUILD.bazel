@@ -12,7 +12,6 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/metrics/datum",
-        "@com_github_golang_glog//:glog",
         "@com_github_pkg_errors//:errors",
         "@io_opentelemetry_go_otel//:otel",
     ],
@@ -32,6 +31,5 @@ go_test(
     deps = [
         "//internal/metrics/datum",
         "//internal/testutil",
-        "@com_github_golang_glog//:glog",
     ],
 )

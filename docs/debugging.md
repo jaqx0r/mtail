@@ -3,10 +3,10 @@
 
 ## Parser bugs
 
-Run a test with logtostderr and mtailDebug up to 3, and parser_test_debug enabled to see any AST results.
+Run a test with mtailDebug up to 3, and parser_test_debug enabled to see any AST results.
 
 ```
-go test -run TestParserRoundTrip/decrement_counter --logtostderr --mtailDebug=3 --parser_test_debug
+go test -run TestParserRoundTrip/decrement_counter --mtailDebug=3 --parser_test_debug
 ```
 
 `mtailDebug` at 2 dumps the parser states being traversed, and 3 includes the lexer token stream as well.
@@ -17,7 +17,7 @@ You can use this to improve error messages in the `%error` section of [`parser.y
 
 
 ```
-go generate && go test -run TestParseInvalidPrograms/statement_with_no_effect --logtostderr --mtailDebug=3  --parser_test_debug
+go generate && go test -run TestParseInvalidPrograms/statement_with_no_effect --mtailDebug=3 --parser_test_debug
 ```
 
 error log from test:
@@ -105,7 +105,7 @@ If the crash is in `vm.go` then we can dump the program to see what AST and type
 
 ```
 make mtail
-./mtail --logtostderr --dump_ast_types --dump_bytecode --mtailDebug=3 --compile_only --progs crash.mtail
+./mtail --dump_ast_types --dump_bytecode --mtailDebug=3 --compile_only --progs crash.mtail
 ```
 
 

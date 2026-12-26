@@ -33,9 +33,6 @@ func TestPermissionDeniedOnLog(t *testing.T) {
 
 	logFile := filepath.Join(logDir, "log")
 
-	// Hide the error from stdout during test.
-	testutil.SetFlag(t, "stderrthreshold", "FATAL")
-
 	m := mtail.TestStartServer(t, 1, 0, mtail.ProgramPath(progDir), mtail.LogPathPatterns(logDir+"/log"))
 
 	errorsTotalCheck := m.ExpectMapTelemetryDeltaWithDeadline("log_errors_total", logFile, 1)

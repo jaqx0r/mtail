@@ -6,11 +6,11 @@
 package mtail_test
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/mtail"
 	"github.com/jaqx0r/mtail/internal/testutil"
 )
@@ -33,7 +33,7 @@ func TestLogDeletion(t *testing.T) {
 	m.AwakenPatternPollers(1, 1)
 	m.AwakenLogStreams(1, 1) // Force read to EOF
 
-	glog.Info("remove")
+	slog.Info("remove")
 	testutil.FatalIfErr(t, os.Remove(logFilepath))
 
 	m.AwakenLogStreams(1, 0) // run stream to observe it's missing

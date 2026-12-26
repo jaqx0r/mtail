@@ -4,6 +4,7 @@
 package runtime
 
 import (
+	"log/slog"
 	"time"
 
 	"github.com/jaqx0r/mtail/internal/runtime/compiler"
@@ -114,6 +115,16 @@ func LogRuntimeErrors() Option {
 func TraceExecution() Option {
 	return func(r *Runtime) error {
 		r.vmOpts = append(r.vmOpts, vm.TraceExecution())
+		return nil
+	}
+}
+
+// Logger sets the structured logger used by the Runtime and its VMs.
+func Logger(l *slog.Logger) Option {
+	return func(r *Runtime) error {
+		if l != nil {
+			r.logger = l
+		}
 		return nil
 	}
 }

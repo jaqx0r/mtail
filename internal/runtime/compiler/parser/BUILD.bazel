@@ -26,7 +26,6 @@ go_library(
         "//internal/runtime/compiler/errors",
         "//internal/runtime/compiler/position",
         "//internal/runtime/compiler/symbol",
-        "@com_github_golang_glog//:glog",
     ],
 )
 

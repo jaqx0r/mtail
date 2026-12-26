@@ -20,10 +20,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"strconv"
 	"time"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/ast"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/errors"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/position"
@@ -104,7 +104,7 @@ func (p *parser) Lex(lval *mtailSymType) int {
 }
 
 func (p *parser) inRegex() {
-	glog.V(2).Info("Entering regex")
+	slog.Debug("Entering regex")
 	p.l.InRegex = true
 }
 

@@ -49,7 +49,7 @@ docker run -it --rm mtail --help
 `mtail` is not much use without programme files or logs to parse, you will need to mount a path containing them into the container, as is done with the `-v` flag in the example below:
 
 ```
-docker run -it --rm -v examples/linecount.mtail:/progs/linecount.mtail -v /var/log:/logs mtail -logtostderr -one_shot -progs /progs/linecount.mtail -logs /logs/messages.log
+docker run -it --rm -v examples/linecount.mtail:/progs/linecount.mtail -v /var/log:/logs mtail -one_shot -progs /progs/linecount.mtail -logs /logs/messages.log
 ```
 
 Or, via Docker Compose, e.g. this `docker-compose.yml` snippet example shows with the `volume:` section:
@@ -59,7 +59,6 @@ service:
   mtail:
     image: mtail
     command:
-      - -logtostderr
       - -one_shot
       - -progs
       - /progs/linecount.mtail

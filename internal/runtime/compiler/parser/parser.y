@@ -6,12 +6,12 @@
 package parser
 
 import (
+    "log/slog"
     "time"
 
     "github.com/jaqx0r/mtail/internal/metrics"
     "github.com/jaqx0r/mtail/internal/runtime/compiler/ast"
     "github.com/jaqx0r/mtail/internal/runtime/compiler/position"
-    "github.com/golang/glog"
 )
 
 %}
@@ -804,7 +804,7 @@ id_or_string
 mark_pos
   : /* empty */
   {
-    glog.V(2).Infof("position marked at %v", tokenpos(mtaillex))
+    slog.Debug("position marked", "pos", tokenpos(mtaillex))
     mtaillex.(*parser).pos = tokenpos(mtaillex)
   }
   ;

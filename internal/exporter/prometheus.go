@@ -6,9 +6,9 @@ package exporter
 import (
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/metrics/datum"
 	"github.com/jaqx0r/mtail/internal/telemetry"
@@ -49,7 +49,7 @@ func (e *Exporter) Collect(c chan<- prometheus.Metric) {
 		go m.EmitLabelSets(lsc)
 		for ls := range lsc {
 			if lastMetric != m.Name {
-				glog.V(2).Infof("setting source to %s", m.Source)
+				slog.Debug("setting source", "source", m.Source)
 				lastSource = m.Source
 				lastMetric = m.Name
 			}
@@ -82,7 +82,7 @@ func (e *Exporter) Collect(c chan<- prometheus.Metric) {
 					vals...)
 			}
 			if err != nil {
-				glog.Warning(err)
+				slog.Warn("prometheus export error", "err", err)
 				return nil
 			}
 			// By default no timestamp is emitted to Prometheus. Setting a

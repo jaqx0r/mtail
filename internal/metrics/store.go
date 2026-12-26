@@ -7,11 +7,11 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"reflect"
 	"sync"
 	"time"
 
-	"github.com/golang/glog"
 	"github.com/pkg/errors"
 	"go.opentelemetry.io/otel"
 )
@@ -37,7 +37,7 @@ func (s *Store) Add(m *Metric) error {
 	s.insertMu.Lock()
 	defer s.insertMu.Unlock()
 	s.searchMu.RLock()
-	glog.V(1).Infof("Adding metric: Name=%s Kind=%v Type=%v Program=%s", m.Name, m.Kind, m.Type, m.Program)
+	slog.Debug("Adding metric", "name", m.Name, "kind", m.Kind, "type", m.Type, "program", m.Program)
 	dupeIndex := -1
 	if len(s.Metrics[m.Name]) > 0 {
 		t := s.Metrics[m.Name][0].Kind
@@ -50,29 +50,29 @@ func (s *Store) Add(m *Metric) error {
 		// - copy old LabelValues into new metric;
 		// - discard old metric.
 		for i, v := range s.Metrics[m.Name] {
-			glog.V(1).Infof("Checking existing: Name=%s Program=%s Type=%v", v.Name, v.Program, v.Type)
+			slog.Debug("Checking existing metric", "name", v.Name, "program", v.Program, "type", v.Type)
 			if v.Program != m.Program {
 				continue
 			}
-			glog.V(1).Infof("Comparing types: existing=%v, new=%v", v.Type, m.Type)
+			slog.Debug("Comparing types", "existing", v.Type, "new", m.Type)
 			if v.Type != m.Type {
-				glog.Infof("Type mismatch: existing=%v, new=%v", v.Type, m.Type)
+				slog.Info("Type mismatch", "existing", v.Type, "new", m.Type)
 				continue
 			}
 			dupeIndex = i
-			glog.V(2).Infof("v keys: %v m.keys: %v", v.Keys, m.Keys)
+			slog.Debug("metric keys", "existing", v.Keys, "new", m.Keys)
 			// If a set of label keys has changed, discard
 			// old metric completely, w/o even copying old
 			// data, as they are now incompatible.
 			if len(v.Keys) != len(m.Keys) || !reflect.DeepEqual(v.Keys, m.Keys) {
 				break
 			}
-			glog.V(2).Infof("v buckets: %v m.buckets: %v", v.Buckets, m.Buckets)
+			slog.Debug("metric buckets", "existing", v.Buckets, "new", m.Buckets)
 
 			// Otherwise, copy everything into the new metric
-			glog.V(2).Infof("Found duped metric: %d", dupeIndex)
+			slog.Debug("Found duped metric", "index", dupeIndex)
 			for j, oldLabel := range v.LabelValues {
-				glog.V(2).Infof("Labels: %d %s", j, oldLabel.Labels)
+				slog.Debug("Labels", "index", j, "labels", oldLabel.Labels)
 				d, err := v.GetDatum(oldLabel.Labels...)
 				if err != nil {
 					return err
@@ -93,7 +93,7 @@ func (s *Store) Add(m *Metric) error {
 	s.searchMu.Lock()
 	s.Metrics[m.Name] = append(s.Metrics[m.Name], m)
 	if dupeIndex >= 0 {
-		glog.V(2).Infof("removing original, keeping its clone")
+		slog.Debug("removing original, keeping its clone")
 		s.Metrics[m.Name] = append(s.Metrics[m.Name][0:dupeIndex], s.Metrics[m.Name][dupeIndex+1:]...)
 	}
 	s.searchMu.Unlock()
@@ -160,7 +160,7 @@ func (s *Store) Gc() error {
 	_, span := metricsTracer.Start(context.Background(), "metrics.Store.Gc")
 	defer span.End()
 
-	glog.Info("Running Store.Expire()")
+	slog.Info("Running Store.Expire()")
 	now := time.Now()
 	return s.Range(func(m *Metric) error {
 		m.Lock()
@@ -189,18 +189,18 @@ func (s *Store) Gc() error {
 // StartGcLoop runs a permanent goroutine to expire metrics every duration.
 func (s *Store) StartGcLoop(ctx context.Context, duration time.Duration) {
 	if duration <= 0 {
-		glog.Infof("Metric store expiration disabled")
+		slog.Info("Metric store expiration disabled")
 		return
 	}
 	go func() {
-		glog.Infof("Starting metric store expiry loop every %s", duration.String())
+		slog.Info("Starting metric store expiry loop", "interval", duration.String())
 		ticker := time.NewTicker(duration)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-ticker.C:
 				if err := s.Gc(); err != nil {
-					glog.Info(err)
+					slog.Info("metric store expire failed", "err", err)
 				}
 			case <-ctx.Done():
 				return

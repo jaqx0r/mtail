@@ -9,9 +9,9 @@ import __yyfmt__ "fmt"
 //line internal/runtime/compiler/parser/parser.y:6
 
 import (
+	"log/slog"
 	"time"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/ast"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/position"
@@ -1633,7 +1633,7 @@ mtaildefault:
 		mtailDollar = mtailS[mtailpt-0 : mtailpt+1]
 //line internal/runtime/compiler/parser/parser.y:806
 		{
-			glog.V(2).Infof("position marked at %v", tokenpos(mtaillex))
+			slog.Debug("position marked", "pos", tokenpos(mtaillex))
 			mtaillex.(*parser).pos = tokenpos(mtaillex)
 		}
 	case 143:

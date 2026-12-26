@@ -163,13 +163,6 @@ def go_dependencies():
         version = "v1.3.2",
     )
     go_repository(
-        name = "com_github_golang_glog",
-        build_file_proto_mode = "disable_global",
-        importpath = "github.com/golang/glog",
-        sum = "h1:uCdmnmatrKCgMBlM4rMuJZWOkPDqdbZPnrMXDY4gI68=",
-        version = "v1.2.0",
-    )
-    go_repository(
         name = "com_github_golang_mock",
         build_file_proto_mode = "disable_global",
         importpath = "github.com/golang/mock",

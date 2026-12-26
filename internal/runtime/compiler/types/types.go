@@ -6,11 +6,10 @@ package types
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp/syntax"
 	"strings"
 	"sync"
-
-	"github.com/golang/glog"
 )
 
 // Type represents a type in the mtail program.
@@ -56,7 +55,7 @@ func (e *TypeError) String() string {
 	} else {
 		rstr = "incomplete type"
 	}
-	glog.V(2).Infof("%s: expected %q received %q", e.error, e.expected, e.received)
+	slog.Debug("type mismatch", "err", e.error, "expected", e.expected, "received", e.received)
 	return fmt.Sprintf("%s; expected %s received %s", e.error, estr, rstr)
 }
 
@@ -304,7 +303,7 @@ func FreshType(t Type) Type {
 			}
 			return &Operator{p1.Name, args}
 		default:
-			glog.V(1).Infof("Unexpected type p1: %v", p1)
+			slog.Debug("Unexpected type p1", "type", p1)
 		}
 		return tp
 	}
@@ -372,14 +371,14 @@ func Equals(t1, t2 Type) bool {
 // variable is unified with the LUB.  In reporting errors, it is assumed that a
 // is the expected type and b is the type observed.
 func Unify(a, b Type) Type {
-	glog.V(2).Infof("Unifying %v and %v", a, b)
+	slog.Debug("Unifying types", "a", a, "b", b)
 	aR, bR := a.Root(), b.Root()
 	switch aT := aR.(type) {
 	case *Variable:
 		switch bT := bR.(type) {
 		case *Variable:
 			if aT.ID != bT.ID {
-				glog.V(2).Infof("Making %q type %q", aT, bR)
+				slog.Debug("Making type variable", "from", aT, "to", bR)
 				aT.SetInstance(bR)
 				return bR
 			}
@@ -395,7 +394,7 @@ func Unify(a, b Type) Type {
 					return err
 				}
 			}
-			glog.V(2).Infof("Making %q type %q", aT, bR)
+			slog.Debug("Making type variable", "from", aT, "to", bR)
 			aT.SetInstance(bR)
 			return bR
 		}
@@ -451,7 +450,7 @@ func Unify(a, b Type) Type {
 				var rType *Operator
 				if aT.Name != bT.Name {
 					t := LeastUpperBound(a, b)
-					glog.V(2).Infof("Got LUB = %#v", t)
+					slog.Debug("Got LUB", "type", fmt.Sprintf("%#v", t))
 					var e *TypeError
 					if AsTypeError(t, &e) {
 						return e
@@ -498,7 +497,7 @@ var typeCoercions = []TypeCoercion{
 // LeastUpperBound returns the smallest type that may contain both parameter types.
 func LeastUpperBound(a, b Type) Type {
 	a1, b1 := a.Root(), b.Root()
-	glog.V(2).Infof("Computing LUB(%q, %q)", a1, b1)
+	slog.Debug("Computing LUB", "a", a1, "b", b1)
 
 	if Equals(a1, b1) {
 		return a1

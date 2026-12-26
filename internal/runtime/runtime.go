@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -19,7 +20,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/logline"
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler"
@@ -56,7 +56,7 @@ const (
 // This function returns an error if an internal error occurs.
 func (r *Runtime) LoadAllPrograms() error {
 	if r.programPath == "" {
-		glog.V(2).Info("Programpath is empty, loading nothing")
+		r.logger.Debug("Programpath is empty, loading nothing")
 		return nil
 	}
 	s, err := os.Stat(r.programPath)
@@ -73,7 +73,7 @@ func (r *Runtime) LoadAllPrograms() error {
 		markDeleted := make(map[string]struct{})
 		r.handleMu.RLock()
 		for name := range r.handles {
-			glog.Infof("added %s", name)
+			r.logger.Info("added program", "name", name)
 			markDeleted[name] = struct{}{}
 		}
 		r.handleMu.RUnlock()
@@ -86,13 +86,13 @@ func (r *Runtime) LoadAllPrograms() error {
 				if r.errorsAbort {
 					return err
 				}
-				glog.Warning(err)
+				r.logger.Warn("failed to load program", "err", err)
 			}
-			glog.Infof("unmarking %s", filepath.Base(dirent.Name()))
+			r.logger.Info("unmarking program", "name", filepath.Base(dirent.Name()))
 			delete(markDeleted, filepath.Base(dirent.Name()))
 		}
 		for name := range markDeleted {
-			glog.Infof("unloading %s", name)
+			r.logger.Info("unloading program", "name", name)
 			r.UnloadProgram(name)
 		}
 	default:
@@ -101,7 +101,7 @@ func (r *Runtime) LoadAllPrograms() error {
 			if r.errorsAbort {
 				return err
 			}
-			glog.Warning(err)
+			r.logger.Warn("failed to load program", "err", err)
 		}
 	}
 	return nil
@@ -112,11 +112,11 @@ func (r *Runtime) LoadAllPrograms() error {
 func (r *Runtime) LoadProgram(programPath string) (err error) {
 	name := filepath.Base(programPath)
 	if strings.HasPrefix(name, ".") {
-		glog.V(2).Infof("Skipping %s because it is a hidden file.", programPath)
+		r.logger.Debug("Skipping hidden file", "path", programPath)
 		return nil
 	}
 	if filepath.Ext(name) != fileExt {
-		glog.V(2).Infof("Skipping %s due to file extension.", programPath)
+		r.logger.Debug("Skipping file due to extension", "path", programPath)
 		return nil
 	}
 	_, span := runtimeTracer.Start(context.Background(), "runtime.LoadProgram")
@@ -137,7 +137,7 @@ func (r *Runtime) LoadProgram(programPath string) (err error) {
 	}
 	defer func() {
 		if err := f.Close(); err != nil {
-			glog.Warning(err)
+			r.logger.Warn("failed to close program file", "err", err)
 		}
 	}()
 	r.programErrorMu.Lock()
@@ -147,7 +147,7 @@ func (r *Runtime) LoadProgram(programPath string) (err error) {
 		if r.errorsAbort {
 			return r.programErrors[name]
 		}
-		glog.Infof("Compile errors for %s:\n%s", name, r.programErrors[name])
+		r.logger.Info("Compile errors", "name", name, "err", r.programErrors[name])
 	}
 	return nil
 }
@@ -158,7 +158,7 @@ func (r *Runtime) LoadProgram(programPath string) (err error) {
 // it.  If the new program fails to compile, any existing virtual machine with
 // the same name remains running.
 func (r *Runtime) CompileAndRun(name string, input io.Reader) (err error) {
-	glog.V(2).Infof("CompileAndRun %s", name)
+	r.logger.Debug("CompileAndRun", "name", name)
 	_, span := runtimeTracer.Start(context.Background(), "runtime.CompileAndRun")
 	defer func() {
 		if err != nil {
@@ -182,7 +182,7 @@ func (r *Runtime) CompileAndRun(name string, input io.Reader) (err error) {
 	vh, ok := r.handles[name]
 	r.handleMu.RUnlock()
 	if ok && bytes.Equal(vh.contentHash, contentHash) {
-		glog.V(1).Infof("contents match, not recompiling %q", name)
+		r.logger.Debug("contents match, not recompiling", "name", name)
 		return nil
 	}
 	obj, errs := r.c.Compile(name, &buf)
@@ -197,7 +197,7 @@ func (r *Runtime) CompileAndRun(name string, input io.Reader) (err error) {
 	v := vm.New(name, obj, r, r.vmOpts...)
 
 	if r.dumpBytecode {
-		glog.Info("Dumping program objects and bytecode\n", v.DumpByteCode())
+		r.logger.Info("Dumping program objects and bytecode", "bytecode", v.DumpByteCode())
 	}
 
 	r.logmappingsMu.RLock()
@@ -221,7 +221,7 @@ func (r *Runtime) CompileAndRun(name string, input io.Reader) (err error) {
 	}
 
 	ProgLoads.Add(name, 1)
-	glog.Infof("Loaded program %s", name)
+	r.logger.Info("Loaded program", "name", name)
 
 	if r.compileOnly {
 		return nil
@@ -276,6 +276,7 @@ type Runtime struct {
 	dumpBytecode         bool           // Instructs the loader to dump to stdout the compiled program after compilation.
 	syslogUseCurrentYear bool           // Overwrite zero years with the current year when parsing timestamps.
 	omitMetricSource     bool
+	logger               *slog.Logger
 
 	signalQuit chan struct{} // When closed stops the signal handler goroutine.
 }
@@ -300,6 +301,7 @@ func New(lines <-chan *logline.LogLine, wg *sync.WaitGroup, programPath string, 
 		programErrors: make(map[string]error),
 		logmappings:   make(map[string]map[uint32]struct{}),
 		signalQuit:    make(chan struct{}),
+		logger:        slog.Default(),
 	}
 	initDone := make(chan struct{})
 	defer close(initDone)
@@ -307,6 +309,7 @@ func New(lines <-chan *logline.LogLine, wg *sync.WaitGroup, programPath string, 
 	if err = r.SetOption(options...); err != nil {
 		return nil, err
 	}
+	r.vmOpts = append(r.vmOpts, vm.Logger(r.logger))
 	if r.c, err = compiler.New(r.cOpts...); err != nil {
 		return nil, err
 	}
@@ -339,8 +342,8 @@ func New(lines <-chan *logline.LogLine, wg *sync.WaitGroup, programPath string, 
 			r.handleMu.RUnlock()
 			line.Release()
 		}
-		glog.Info("END OF LINE")
-		glog.Infof("processed %s lines", LineCount.String())
+		r.logger.Info("END OF LINE")
+		r.logger.Info("processed lines", "count", LineCount.String())
 		close(r.signalQuit)
 		r.handleMu.Lock()
 		for prog := range r.handles {
@@ -350,7 +353,7 @@ func New(lines <-chan *logline.LogLine, wg *sync.WaitGroup, programPath string, 
 		r.handleMu.Unlock()
 	}()
 	if r.programPath == "" {
-		glog.Info("No program path specified, no programs will be loaded.")
+		r.logger.Info("No program path specified, no programs will be loaded.")
 		return r, nil
 	}
 
@@ -360,7 +363,7 @@ func New(lines <-chan *logline.LogLine, wg *sync.WaitGroup, programPath string, 
 		defer r.wg.Done()
 		<-initDone
 		if r.programPath == "" {
-			glog.Info("no program reload on SIGHUP without programPath")
+			r.logger.Info("no program reload on SIGHUP without programPath")
 			return
 		}
 		n := make(chan os.Signal, 1)
@@ -372,7 +375,7 @@ func New(lines <-chan *logline.LogLine, wg *sync.WaitGroup, programPath string, 
 				return
 			case <-n:
 				if err := r.LoadAllPrograms(); err != nil {
-					glog.Info(err)
+					r.logger.Info("failed to reload programs", "err", err)
 				}
 			}
 		}

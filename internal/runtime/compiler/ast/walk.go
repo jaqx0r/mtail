@@ -5,8 +5,7 @@ package ast
 
 import (
 	"fmt"
-
-	"github.com/golang/glog"
+	"log/slog"
 )
 
 // Visitor VisitBefore method is invoked for each node encountered by Walk.
@@ -28,7 +27,7 @@ func walknodelist(v Visitor, list []Node) []Node {
 
 // Walk traverses (walks) an AST node with the provided Visitor v.
 func Walk(v Visitor, node Node) Node {
-	glog.V(2).Infof("About to VisitBefore node at %s", node.Pos())
+	slog.Debug("About to VisitBefore node", "pos", node.Pos())
 	// Returning nil from VisitBefore signals to Walk that the Visitor has
 	// handled the children of this node.  VisitAfter will not be called.
 	if v, node = v.VisitBefore(node); v == nil {
@@ -91,7 +90,7 @@ func Walk(v Visitor, node Node) Node {
 		panic(fmt.Sprintf("Walk: unexpected node type %T: %v", n, n))
 	}
 
-	glog.V(2).Infof("About to VisitAfter node at %s", node.Pos())
+	slog.Debug("About to VisitAfter node", "pos", node.Pos())
 	node = v.VisitAfter(node)
 	return node
 }

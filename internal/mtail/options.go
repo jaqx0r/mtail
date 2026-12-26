@@ -5,6 +5,7 @@ package mtail
 
 import (
 	"errors"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -275,5 +276,21 @@ type MaxRecursionDepth int
 
 func (opt MaxRecursionDepth) apply(m *Server) error {
 	m.rOpts = append(m.rOpts, runtime.MaxRecursionDepth(int(opt)))
+	return nil
+}
+
+// Logger sets the structured logger used by the Server and its components.
+func Logger(l *slog.Logger) Option {
+	return &loggerOption{l}
+}
+
+type loggerOption struct {
+	*slog.Logger
+}
+
+func (opt loggerOption) apply(m *Server) error {
+	if opt.Logger != nil {
+		m.logger = opt.Logger
+	}
 	return nil
 }

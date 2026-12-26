@@ -23,7 +23,6 @@ go_library(
     deps = [
         "//internal/logline",
         "//internal/telemetry",
-        "@com_github_golang_glog//:glog",
         "@com_github_google_go_cmp//cmp",
         "@com_github_google_go_cmp//cmp/cmpopts",
     ],

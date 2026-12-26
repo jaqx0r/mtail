@@ -7,11 +7,11 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"sync"
 	"syscall"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/logline"
 	"github.com/jaqx0r/mtail/internal/waker"
 )
@@ -49,11 +49,11 @@ func fifoOpen(pathname string) (*os.File, error) {
 	// Open in nonblocking mode because the write end of the fifo may not have started yet; this also gives us the ability to set a read deadline when the context is cancelled. https://github.com/golang/go/issues/24842
 	fd, err := os.OpenFile(pathname, os.O_RDONLY|syscall.O_NONBLOCK, 0o600) // #nosec G304 -- path already validated by caller
 	if err != nil {
-		glog.Warningf("fifoOpen(%s): open failed: %v", pathname, err)
+		slog.Warn("fifoOpen: open failed", "pathname", pathname, "err", err)
 		logErrors.Add(pathname, 1)
 		return nil, err
 	}
-	glog.V(2).Infof("fifoOpen(%s): opened new fifo %v", pathname, fd)
+	slog.Debug("fifoOpen: opened new fifo", "pathname", pathname, "fd", fd)
 	return fd, nil
 }
 
@@ -81,12 +81,12 @@ func (ps *fifoStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 	go func() {
 		defer wg.Done()
 		defer func() {
-			glog.V(2).Infof("stream(%s): read total %d bytes", ps.sourcename, total)
-			glog.V(2).Infof("stream(%s): closing file descriptor %v", ps.sourcename, fd)
+			slog.Debug("read total bytes", "stream", ps.sourcename, "total", total)
+			slog.Debug("closing file descriptor", "stream", ps.sourcename, "fd", fd)
 			err := fd.Close()
 			if err != nil {
 				logErrors.Add(ps.pathname, 1)
-				glog.Info(err)
+				slog.Info("failed to close fifo", "stream", ps.sourcename, "err", err)
 			}
 			logCloses.Add(ps.pathname, 1)
 			lr.Finish(ctx)
@@ -112,7 +112,7 @@ func (ps *fifoStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 				// return 0)."  To avoid shutting down the stream at startup
 				// before any writer has connected to the fifo, condition on
 				// having read any bytes previously.
-				glog.V(2).Infof("stream(%s): exiting, 0 bytes read", ps.sourcename)
+				slog.Debug("exiting, 0 bytes read", "stream", ps.sourcename)
 				return
 			}
 
@@ -123,20 +123,20 @@ func (ps *fifoStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wake
 				// `pipe(7)` and `read(2)`.)  This is expected when `mtail` is
 				// starting at system init as the writer may not be ready yet.
 				if !(errors.Is(err, io.EOF) && total == 0) {
-					glog.V(2).Infof("stream(%s): exiting, stream has error %s", ps.sourcename, err)
+					slog.Debug("exiting, stream has error", "stream", ps.sourcename, "err", err)
 					return
 				}
 			}
 
 			// Wait for wakeup or termination.
-			glog.V(2).Infof("stream(%s): waiting", ps.sourcename)
+			slog.Debug("waiting", "stream", ps.sourcename)
 			select {
 			case <-ctx.Done():
 				// Exit after next read attempt.
-				glog.V(2).Infof("stream(%s): context cancelled, exiting after next read timeout", ps.pathname)
+				slog.Debug("context cancelled, exiting after next read timeout", "pathname", ps.pathname)
 			case <-waker.Wake():
 				// sleep until next Wake()
-				glog.V(2).Infof("stream(%s): Wake received", ps.sourcename)
+				slog.Debug("wake received", "stream", ps.sourcename)
 			}
 		}
 	}()

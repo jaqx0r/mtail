@@ -4,10 +4,10 @@
 package testutil
 
 import (
+	"log/slog"
 	"testing"
 	"time"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/telemetry"
 )
 
@@ -15,11 +15,11 @@ import (
 func TestGetTelemetry(tb testing.TB, name string) telemetry.IntMetric {
 	tb.Helper()
 	if c := telemetry.GetCounter(name); c != nil {
-		glog.Infof("Var %q is %v", name, c)
+		slog.Info("Var", "name", name, "value", c)
 		return c
 	}
 	g := telemetry.GetGauge(name)
-	glog.Infof("Var %q is %v", name, g)
+	slog.Info("Var", "name", name, "value", g)
 	return g
 }
 
@@ -33,7 +33,7 @@ func ExpectTelemetryDeltaWithDeadline(tb testing.TB, name string, want int64) fu
 	check := func() (bool, error) {
 		tb.Helper()
 		now := TestGetTelemetry(tb, name).Value()
-		glog.Infof("now is %v", now)
+		slog.Info("now", "time", now)
 		return now-start == want, nil
 	}
 	return func() {

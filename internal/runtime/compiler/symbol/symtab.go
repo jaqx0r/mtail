@@ -6,9 +6,9 @@ package symbol
 import (
 	"bytes"
 	"fmt"
+	"log/slog"
 	"strconv"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/errors"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/position"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/types"
@@ -168,7 +168,7 @@ func (s *Scope) Check(errors *errors.ErrorList) {
 						// Don't warn about the zeroth capture group; it's not user-defined.
 						continue
 					}
-					glog.Infof("capture group reference `%s' at %s appears to be unused", sym.Name, sym.Pos)
+					slog.Info("capture group reference appears to be unused", "name", sym.Name, "pos", sym.Pos)
 					continue
 				}
 				errors.Add(sym.Pos, fmt.Sprintf("Declaration of %s `%s' here is never used.", sym.Kind, sym.Name))

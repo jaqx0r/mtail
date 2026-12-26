@@ -4,11 +4,11 @@
 package metrics
 
 import (
+	"log/slog"
 	"strconv"
 	"testing"
 	"time"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/metrics/datum"
 	"github.com/jaqx0r/mtail/internal/testutil"
 )
@@ -63,27 +63,27 @@ func TestDuplicateMetric(t *testing.T) {
 	}
 
 	_ = s.Add(NewMetric("foo", "prog", Counter, Float))
-	glog.Infof("Store: %v", s)
+	slog.Info("Store", "store", s)
 	expectedMetrics++
 	if len(s.Metrics["foo"]) != expectedMetrics {
 		t.Fatalf("should add metric of a different type: %v", s)
 	}
 
 	_ = s.Add(NewMetric("foo", "prog", Counter, Int, "user", "host", "zone", "domain"))
-	glog.Infof("Store: %v", s)
+	slog.Info("Store", "store", s)
 	if len(s.Metrics["foo"]) != expectedMetrics {
 		t.Fatalf("should not add duplicate metric, but replace the old one. Store: %v", s)
 	}
 
 	_ = s.Add(NewMetric("foo", "prog1", Counter, Int))
-	glog.Infof("Store: %v", s)
+	slog.Info("Store", "store", s)
 	expectedMetrics++
 	if len(s.Metrics["foo"]) != expectedMetrics {
 		t.Fatalf("should add metric with a different prog: %v", s)
 	}
 
 	_ = s.Add(NewMetric("foo", "prog1", Counter, Float))
-	glog.Infof("Store: %v", s)
+	slog.Info("Store", "store", s)
 	expectedMetrics++
 	if len(s.Metrics["foo"]) != expectedMetrics {
 		t.Fatalf("should add metric of a different type: %v", s)
