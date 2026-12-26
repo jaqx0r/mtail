@@ -1256,6 +1256,71 @@ n
 		},
 	},
 	{
+		name: "chained match capref type update",
+		prog: `counter c by word
+const PAT /([a-z]+)/
+/(\d+)/ && PAT {
+    c[$1]++
+}
+`,
+		log: `123 abc
+456 def
+789 abc
+`,
+		errs: 0,
+		metrics: metrics.MetricSlice{
+			{
+				Name:    "c",
+				Program: "chained match capref type update",
+				Kind:    metrics.Counter,
+				Type:    metrics.Int,
+				Keys:    []string{"word"},
+				LabelValues: []*metrics.LabelValue{
+					{
+						Labels: []string{"abc"},
+						Value:  &datum.Int{Value: 2},
+					},
+					{
+						Labels: []string{"def"},
+						Value:  &datum.Int{Value: 1},
+					},
+				},
+			},
+		},
+	},
+	{
+		name: "chained match distinct named caprefs",
+		prog: `counter c by a, b
+const PAT /(?P<b>\d+)/
+/(?P<a>[a-z]+)/ && PAT {
+    c[$a, $b]++
+}
+`,
+		log: `foo 42
+bar 7
+`,
+		errs: 0,
+		metrics: metrics.MetricSlice{
+			{
+				Name:    "c",
+				Program: "chained match distinct named caprefs",
+				Kind:    metrics.Counter,
+				Type:    metrics.Int,
+				Keys:    []string{"a", "b"},
+				LabelValues: []*metrics.LabelValue{
+					{
+						Labels: []string{"foo", "42"},
+						Value:  &datum.Int{Value: 1},
+					},
+					{
+						Labels: []string{"bar", "7"},
+						Value:  &datum.Int{Value: 1},
+					},
+				},
+			},
+		},
+	},
+	{
 		name: "begin block initialization",
 		prog: `counter c
 begin {
