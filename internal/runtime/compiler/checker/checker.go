@@ -574,6 +574,19 @@ func (c *checker) VisitAfter(node ast.Node) ast.Node {
 			}
 
 		case parser.ASSIGN, parser.ADD_ASSIGN:
+			// If the LHS is assignable, mark it as an lvalue, otherwise error.
+			switch v := n.LHS.(type) {
+			case *ast.IDTerm:
+				v.Lvalue = true
+			case *ast.IndexedExpr:
+				v.LHS.(*ast.IDTerm).Lvalue = true
+			default:
+				slog.Debug("lhs type", "type", fmt.Sprintf("%T", n.LHS), "lhs", n.LHS)
+				c.errors.Add(n.LHS.Pos(), "Can't assign to expression; expecting a variable here.")
+				n.SetType(types.Error)
+				return n
+			}
+
 			if n.Op == parser.ADD_ASSIGN && types.Equals(lT, types.String) {
 				var lhsName string
 				switch v := n.LHS.(type) {
@@ -613,19 +626,6 @@ func (c *checker) VisitAfter(node ast.Node) ast.Node {
 				return n
 			}
 			n.SetType(uType)
-
-			// If the LHS is assignable, mark it as an lvalue, otherwise error.
-			switch v := n.LHS.(type) {
-			case *ast.IDTerm:
-				v.Lvalue = true
-			case *ast.IndexedExpr:
-				v.LHS.(*ast.IDTerm).Lvalue = true
-			default:
-				slog.Debug("lhs type", "type", fmt.Sprintf("%T", n.LHS), "lhs", n.LHS)
-				c.errors.Add(n.LHS.Pos(), "Can't assign to expression on left; expecting a variable here.")
-				n.SetType(types.Error)
-				return n
-			}
 
 		case parser.MATCH, parser.NOT_MATCH:
 			// e1 =~ e2, e1 !~ e2
@@ -686,8 +686,6 @@ func (c *checker) VisitAfter(node ast.Node) ast.Node {
 			// e1++ , e1--
 			// O ⊢ e1 : Int
 			// ⇒ O ⊢ e : Int
-
-			// TODO we do this backwards versus ADD_ASSIGN above, why
 
 			// If the expr is assignable, mark it as an lvalue, otherwise error.
 			switch v := n.Expr.(type) {
