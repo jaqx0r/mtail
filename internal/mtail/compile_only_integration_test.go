@@ -24,7 +24,9 @@ func TestBadProgramFailsCompilation(t *testing.T) {
 
 	ctx := context.Background()
 	// Compile-only fails program compilation at server start, not after it's running.
-	_, err = mtail.New(ctx, metrics.NewStore(), mtail.ProgramPath(progDir), mtail.CompileOnly)
+	m, err := mtail.New(ctx, metrics.NewStore(), mtail.ProgramPath(progDir), mtail.CompileOnly)
+	testutil.FatalIfErr(t, err)
+	err = m.Run()
 	if err == nil {
 		t.Error("expected error from mtail")
 	}

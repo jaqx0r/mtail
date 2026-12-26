@@ -149,8 +149,24 @@ func TestFileSocketStreamComparison(t *testing.T) {
 						defer wg.Done()
 						source, err := os.OpenFile(tc.logfile, os.O_RDONLY, 0)
 						testutil.FatalIfErr(t, err)
-						s, err := net.DialUnix(scheme, nil, &net.UnixAddr{Name: sockName, Net: scheme})
+						var s *net.UnixConn
+						ok, err := testutil.DoOrTimeout(func() (bool, error) {
+							conn, dialErr := net.DialUnix(scheme, nil, &net.UnixAddr{Name: sockName, Net: scheme})
+							if dialErr != nil {
+								if errors.Is(dialErr, os.ErrNotExist) {
+									return false, nil
+								}
+								return false, dialErr
+							}
+							s = conn
+							return true, nil
+						}, exampleTimeout, 10*time.Millisecond)
 						testutil.FatalIfErr(t, err)
+						if !ok {
+							source.Close()
+							t.Errorf("timed out waiting for socket %s", sockName)
+							return
+						}
 						n, err := io.Copy(s, source)
 						testutil.FatalIfErr(t, err)
 						glog.Infof("Copied %d bytes into socket", n)
