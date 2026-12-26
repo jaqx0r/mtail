@@ -694,19 +694,19 @@ var parsePositionTests = []struct {
 	{
 		"variable",
 		`counter foo`,
-		[]*position.Position{{"variable", 0, 8, 10}},
+		[]*position.Position{{Filename: "variable", Line: 0, Startcol: 8, Endcol: 10, Endline: 0}},
 	},
 	{
 		"pattern",
 		`const ID /foo/`,
-		[]*position.Position{{"pattern", 0, 9, 13}},
+		[]*position.Position{{Filename: "pattern", Line: 0, Startcol: 9, Endcol: 13, Endline: 0}},
 	},
 	{
 		"multiline regex",
 		"const ID\n" +
 			"/foo/ +\n" +
 			"/bar/",
-		[]*position.Position{{"multiline regex", 1, 0, 4}, {"multiline regex", 2, 0, 4}},
+		[]*position.Position{{Filename: "multiline regex", Line: 1, Startcol: 0, Endcol: 4, Endline: 1}, {Filename: "multiline regex", Line: 2, Startcol: 0, Endcol: 4, Endline: 2}},
 	},
 }
 

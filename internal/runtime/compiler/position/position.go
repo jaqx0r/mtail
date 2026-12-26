@@ -7,26 +7,29 @@ package position
 import "fmt"
 
 // A Position is the location in the source program that a token appears.  It
-// can specify a single character in the pinput, in which case the start and
-// end columns are the same, or a span of sequential characters on one line.
+// can specify a single character in the input, in which case the start and
+// end lines and columns are the same, or a span across one or more lines.
 type Position struct {
 	Filename string // Source filename in which this token appears.
-	Line     int    // Line in the source for this token.
+	Line     int    // Starting line in the source for this token.
 	Startcol int    // Starting and ending columns in the source for this token.
 	Endcol   int
+	Endline  int // Ending line in the source for this token.
 }
 
 // String formats a position to be useful for printing messages associated with
 // this position, e.g. compiler errors.
 func (p Position) String() string {
 	r := fmt.Sprintf("%s:%d:%d", p.Filename, p.Line+1, p.Startcol+1)
-	if p.Endcol > p.Startcol {
+	if p.Endline > p.Line {
+		r += fmt.Sprintf("-%d:%d", p.Endline+1, p.Endcol+1)
+	} else if p.Endcol > p.Startcol {
 		r += fmt.Sprintf("-%d", p.Endcol+1)
 	}
 	return r
 }
 
-// MergePosition returns the union of two positions such that the result contains both inputs.
+// Merge returns the union of two positions such that the result contains both inputs.
 func Merge(a, b *Position) *Position {
 	if a == nil {
 		return b
@@ -37,15 +40,27 @@ func Merge(a, b *Position) *Position {
 	if a.Filename != b.Filename {
 		return a
 	}
-	// TODO(jaq): handle multi-line positions
-	if a.Line != b.Line {
-		return a
+	aEndline := a.Endline
+	if aEndline < a.Line {
+		aEndline = a.Line
 	}
-	r := *a
-	if b.Startcol < r.Startcol {
+	bEndline := b.Endline
+	if bEndline < b.Line {
+		bEndline = b.Line
+	}
+	r := Position{
+		Filename: a.Filename,
+		Line:     a.Line,
+		Startcol: a.Startcol,
+		Endline:  aEndline,
+		Endcol:   a.Endcol,
+	}
+	if b.Line < r.Line || (b.Line == r.Line && b.Startcol < r.Startcol) {
+		r.Line = b.Line
 		r.Startcol = b.Startcol
 	}
-	if b.Endcol > r.Endcol {
+	if bEndline > r.Endline || (bEndline == r.Endline && b.Endcol > r.Endcol) {
+		r.Endline = bEndline
 		r.Endcol = b.Endcol
 	}
 	return &r
@@ -53,6 +68,9 @@ func Merge(a, b *Position) *Position {
 
 func (p Position) Equal(q Position) bool {
 	if p.Line != q.Line {
+		return false
+	}
+	if p.Endline != q.Endline {
 		return false
 	}
 	if p.Startcol != q.Startcol {
