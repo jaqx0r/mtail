@@ -462,7 +462,9 @@ func Unify(a, b Type) Type {
 				} else {
 					rType = &Operator{aT.Name, []Type{}}
 				}
-				rType.Args = make([]Type, len(aT.Args))
+				// LeastUpperBound can return a shared package-level type such as Float;
+				// build a new Operator instead of writing Args into it.
+				rType = &Operator{rType.Name, make([]Type, len(aT.Args))}
 				for i, argA := range aT.Args {
 					t := Unify(argA, bT.Args[i])
 					var e *TypeError

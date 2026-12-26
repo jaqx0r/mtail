@@ -6,6 +6,7 @@ package types
 import (
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/jaqx0r/mtail/internal/testutil"
@@ -413,4 +414,23 @@ func TestAsTypeError(t *testing.T) {
 		t.Errorf("want %#v, got: %#v", e.expected, e1.expected)
 		t.Errorf("want %#v, got: %#v", e.received, e1.received)
 	}
+}
+
+// Unify of two different named types goes through LeastUpperBound, which returns a shared
+// package-level type. Unify must not write to it; run under -race.
+func TestUnifyConcurrentSharedTypes(t *testing.T) {
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 200 {
+				if got := Unify(Int, Float); !Equals(got, Float) {
+					t.Errorf("Unify(Int, Float) = %v, want Float", got)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
 }
