@@ -153,7 +153,7 @@ func TestFileSocketStreamComparison(t *testing.T) {
 						ok, err := testutil.DoOrTimeout(func() (bool, error) {
 							conn, dialErr := net.DialUnix(scheme, nil, &net.UnixAddr{Name: sockName, Net: scheme})
 							if dialErr != nil {
-								if errors.Is(dialErr, os.ErrNotExist) {
+								if errors.Is(dialErr, os.ErrNotExist) || errors.Is(dialErr, unix.ECONNREFUSED) {
 									return false, nil
 								}
 								return false, dialErr
