@@ -196,6 +196,10 @@ func (c *checker) VisitBefore(node ast.Node) (ast.Visitor, ast.Node) {
 				glog.V(2).Infof("Found patternsymbol Sym %v", sym)
 				sym.Used = true
 				n.Symbol = sym
+			} else if sym := c.scope.Lookup(n.Name, symbol.StringConstSymbol); sym != nil {
+				glog.V(2).Infof("Found stringconstsymbol Sym %v", sym)
+				sym.Used = true
+				n.Symbol = sym
 			} else {
 				// Apply a terribly bad heuristic to choose a suggestion.
 				sug := fmt.Sprintf("Try adding `counter %s' to the top of the program.", n.Name)
@@ -273,6 +277,23 @@ func (c *checker) VisitBefore(node ast.Node) (ast.Visitor, ast.Node) {
 		}
 		n.Symbol.Binding = n
 		n.Symbol.Type = types.Pattern
+		return c, n
+
+	case *ast.StringConst:
+		id, ok := n.ID.(*ast.IDTerm)
+		if !ok {
+			c.errors.Add(n.Pos(), fmt.Sprintf("Internal error: no identifier attached to string constant %#v", n))
+			c.depth--
+			return nil, n
+		}
+		n.Symbol = symbol.NewSymbol(id.Name, symbol.StringConstSymbol, id.Pos())
+		if alt := c.scope.Insert(n.Symbol); alt != nil {
+			c.errors.Add(n.Pos(), fmt.Sprintf("Redefinition of constant `%s' previously defined at %s", id.Name, alt.Pos))
+			c.depth--
+			return nil, n
+		}
+		n.Symbol.Binding = n
+		n.Symbol.Type = types.String
 		return c, n
 
 	case *ast.DelStmt:
@@ -785,6 +806,16 @@ func (c *checker) VisitAfter(node ast.Node) ast.Node {
 				// the context yet, but see CondExpr and BinaryExpr's
 				// logical-op.
 				return ast.Walk(c, &ast.PatternExpr{Expr: v})
+			}
+
+			if v.Symbol.Kind == symbol.StringConstSymbol {
+				if len(argTypes) > 0 {
+					c.errors.Add(n.Pos(), "Index taken on unindexable expression")
+					n.SetType(types.Error)
+					return n
+				}
+				sc := v.Symbol.Binding.(*ast.StringConst)
+				return &ast.StringLit{P: *v.Pos(), Text: sc.Text}
 			}
 
 			if !types.IsDimension(v.Type()) {

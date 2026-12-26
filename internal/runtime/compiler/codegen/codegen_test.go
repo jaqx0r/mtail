@@ -1285,6 +1285,25 @@ A && 1 {
 		nil,
 		0,
 	},
+	{"string const in strptime", `
+const STRPTIME_FORMAT "Jan _2"
+/(.*)/ {
+  strptime($1, STRPTIME_FORMAT)
+}
+`, []code.Instr{
+		{code.Match, 0, 2},
+		{code.Jnm, 8, 2},
+		{code.Setmatched, false, 2},
+		{code.Push, 0, 3},
+		{code.Capref, 1, 3},
+		{code.Str, 0, 3},
+		{code.Strptime, 2, 3},
+		{code.Setmatched, true, 2},
+	},
+		nil,
+		nil,
+		0,
+	},
 	{"ipmatch", `
 counter internal
 /client=(?P<ip>\S+)/ {

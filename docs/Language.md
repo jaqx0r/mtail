@@ -158,6 +158,20 @@ const IPv4 /(?P<ip>\d+\.\d+\.\d+\.\d+)/
 
 See [dhcpd.mtail](../examples/dhcpd.mtail) for more examples of this.
 
+#### String constants
+
+`const` can also define named string literals, which can be used anywhere a
+string literal is expected (including compile-time validated arguments to
+`strptime` and `ipmatch`):
+
+```
+const STRPTIME_FORMAT "Jan _2"
+
+/(\w+ +\d+)/ {
+  strptime($1, STRPTIME_FORMAT)
+}
+```
+
 See also the section on decorators below for improving readability of
 expressions that are only matched once.
 

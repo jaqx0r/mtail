@@ -19,11 +19,12 @@ type Kind int
 
 // Kind enumerates the kinds of symbols found in the program text.
 const (
-	VarSymbol     Kind = iota // Variables
-	CaprefSymbol              // Capture group references
-	DecoSymbol                // Decorators
-	PatternSymbol             // Named pattern constants
-	endSymbol                 // for testing
+	VarSymbol         Kind = iota // Variables
+	CaprefSymbol                  // Capture group references
+	DecoSymbol                    // Decorators
+	PatternSymbol                 // Named pattern constants
+	StringConstSymbol             // Named string constants
+	endSymbol                     // for testing
 )
 
 func (k Kind) String() string {
@@ -36,6 +37,8 @@ func (k Kind) String() string {
 		return "decorator"
 	case PatternSymbol:
 		return "named pattern constant"
+	case StringConstSymbol:
+		return "named string constant"
 	default:
 		panic("unexpected symbolkind")
 	}

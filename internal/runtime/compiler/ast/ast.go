@@ -326,6 +326,21 @@ func (n *PatternFragment) Type() types.Type {
 	return types.Pattern
 }
 
+// StringConst holds a named string constant.
+type StringConst struct {
+	ID     Node
+	Text   string
+	Symbol *symbol.Symbol
+}
+
+func (n *StringConst) Pos() *position.Position {
+	return n.ID.Pos()
+}
+
+func (n *StringConst) Type() types.Type {
+	return types.String
+}
+
 type DecoDecl struct {
 	P      position.Position
 	Name   string
