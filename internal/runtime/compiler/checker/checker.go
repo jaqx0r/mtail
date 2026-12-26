@@ -6,10 +6,10 @@ package checker
 import (
 	goerrors "errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/ast"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/errors"
@@ -78,7 +78,7 @@ func (c *checker) VisitBefore(node ast.Node) (ast.Visitor, ast.Node) {
 	case *ast.StmtList:
 		n.Scope = symbol.NewScope(c.scope)
 		c.scope = n.Scope
-		glog.V(2).Infof("Created new scope %v in stmtlist", n.Scope)
+		slog.Debug("Created new scope in stmtlist", "scope", n.Scope)
 		return c, n
 
 	case *ast.BeginStmt:
@@ -107,7 +107,7 @@ func (c *checker) VisitBefore(node ast.Node) (ast.Visitor, ast.Node) {
 	case *ast.CondStmt:
 		n.Scope = symbol.NewScope(c.scope)
 		c.scope = n.Scope
-		glog.V(2).Infof("Created new scope %v in condstmt", n.Scope)
+		slog.Debug("Created new scope in condstmt", "scope", n.Scope)
 		return c, n
 
 	case *ast.BuiltinExpr:
@@ -135,7 +135,7 @@ func (c *checker) VisitBefore(node ast.Node) (ast.Visitor, ast.Node) {
 				c.depth--
 				return nil, n
 			}
-			glog.V(2).Infof("Found %q as %v in scope %v", n.Name, sym, c.scope)
+			slog.Debug("Found symbol in scope", "name", n.Name, "sym", sym, "scope", c.scope)
 			sym.Used = true
 			n.Symbol = sym
 		}
@@ -189,15 +189,15 @@ func (c *checker) VisitBefore(node ast.Node) (ast.Visitor, ast.Node) {
 	case *ast.IDTerm:
 		if n.Symbol == nil {
 			if sym := c.scope.Lookup(n.Name, symbol.VarSymbol); sym != nil {
-				glog.V(2).Infof("found varsymbol sym %v", sym)
+				slog.Debug("found varsymbol", "sym", sym)
 				sym.Used = true
 				n.Symbol = sym
 			} else if sym := c.scope.Lookup(n.Name, symbol.PatternSymbol); sym != nil {
-				glog.V(2).Infof("Found patternsymbol Sym %v", sym)
+				slog.Debug("Found patternsymbol", "sym", sym)
 				sym.Used = true
 				n.Symbol = sym
 			} else if sym := c.scope.Lookup(n.Name, symbol.StringConstSymbol); sym != nil {
-				glog.V(2).Infof("Found stringconstsymbol Sym %v", sym)
+				slog.Debug("Found stringconstsymbol", "sym", sym)
 				sym.Used = true
 				n.Symbol = sym
 			} else {
@@ -245,13 +245,13 @@ func (c *checker) VisitBefore(node ast.Node) (ast.Visitor, ast.Node) {
 		n.Scope = symbol.NewScope(c.scope)
 
 		if n.Decl == nil {
-			glog.V(2).Infof("No DecoDecl on DecoStmt: %v", n)
+			slog.Debug("No DecoDecl on DecoStmt", "node", n)
 			c.errors.Add(n.Pos(), fmt.Sprintf("Internal error: no declaration for decorator: %#v", n))
 			c.depth--
 			return nil, n
 		}
 		if n.Decl.Scope == nil {
-			glog.V(2).Infof("No Scope on DecoDecl: %#v", n.Decl)
+			slog.Debug("No Scope on DecoDecl", "decl", fmt.Sprintf("%#v", n.Decl))
 			c.errors.Add(n.Pos(), fmt.Sprintf("Decorator `@%s' is not completely defined yet.\n\tTry removing @%s from here.", n.Name, n.Name))
 			c.depth--
 			return nil, n
@@ -564,13 +564,13 @@ func (c *checker) VisitAfter(node ast.Node) ast.Node {
 				conv := &ast.ConvExpr{N: n.LHS}
 				conv.SetType(t)
 				n.LHS = conv
-				glog.V(2).Infof("Emitting convnode %#v on %#v", conv, n)
+				slog.Debug("Emitting convnode", "conv", fmt.Sprintf("%#v", conv), "node", fmt.Sprintf("%#v", n))
 			}
 			if !types.Equals(t, rT) {
 				conv := &ast.ConvExpr{N: n.RHS}
 				conv.SetType(t)
 				n.RHS = conv
-				glog.V(2).Infof("Emitting convnode %+v", conv)
+				slog.Debug("Emitting convnode", "conv", fmt.Sprintf("%+v", conv))
 			}
 
 		case parser.ASSIGN, parser.ADD_ASSIGN:
@@ -621,7 +621,7 @@ func (c *checker) VisitAfter(node ast.Node) ast.Node {
 			case *ast.IndexedExpr:
 				v.LHS.(*ast.IDTerm).Lvalue = true
 			default:
-				glog.V(2).Infof("The lhs is a %T %v", n.LHS, n.LHS)
+				slog.Debug("lhs type", "type", fmt.Sprintf("%T", n.LHS), "lhs", n.LHS)
 				c.errors.Add(n.LHS.Pos(), "Can't assign to expression on left; expecting a variable here.")
 				n.SetType(types.Error)
 				return n
@@ -696,7 +696,7 @@ func (c *checker) VisitAfter(node ast.Node) ast.Node {
 			case *ast.IndexedExpr:
 				v.LHS.(*ast.IDTerm).Lvalue = true
 			default:
-				glog.V(2).Infof("the expr is a %T %v", n.Expr, n.Expr)
+				slog.Debug("expr type", "type", fmt.Sprintf("%T", n.Expr), "expr", n.Expr)
 				c.errors.Add(n.Expr.Pos(), "Can't assign to expression; expecting a variable here.")
 				n.SetType(types.Error)
 				return n
@@ -793,7 +793,7 @@ func (c *checker) VisitAfter(node ast.Node) ast.Node {
 		case *ast.IDTerm:
 			if v.Symbol == nil {
 				// undefined, already caught (where?)
-				glog.V(2).Infof("undefined ID %v", v)
+				slog.Debug("undefined ID", "id", v)
 				n.SetType(types.Error)
 				return n
 			}
@@ -920,10 +920,10 @@ func (c *checker) VisitAfter(node ast.Node) ast.Node {
 				// won't parse themselves.  Zulu Timezones in the layout need
 				// to be converted to offset in the parsed time.
 				timeStr := strings.ReplaceAll(strings.ReplaceAll(f.Text, "_", ""), "Z", "+")
-				glog.V(2).Infof("time_str is %q", timeStr)
+				slog.Debug("time_str", "value", timeStr)
 				_, err := time.Parse(f.Text, timeStr)
 				if err != nil {
-					glog.Infof("time.Parse(%q, %q) failed: %s", f.Text, timeStr, err)
+					slog.Info("time.Parse failed", "layout", f.Text, "value", timeStr, "err", err)
 					c.errors.Add(f.Pos(), fmt.Sprintf("invalid time format string %q\n\tRefer to the documentation at https://golang.org/pkg/time/#pkg-constants for advice.", f.Text))
 					n.SetType(types.Error)
 					return n
@@ -1038,7 +1038,7 @@ func (c *checker) checkRegex(pattern string, n ast.Node) {
 				// ("last match wins").
 				if capref == "" {
 					alt.Binding = n
-					glog.Infof("Update of capref `%s' binding in chained match expression", sym.Name)
+					slog.Info("Update of capref binding in chained match expression", "name", sym.Name)
 				} else {
 					c.errors.Add(n.Pos(), fmt.Sprintf("Redeclaration of capture group `%s' previously declared at %s", sym.Name, alt.Pos))
 				}
@@ -1051,7 +1051,7 @@ func (c *checker) checkRegex(pattern string, n ast.Node) {
 					// No return, let this loop collect all errors
 				}
 			}
-			glog.V(2).Infof("Added capref %v to scope %v", sym, c.scope)
+			slog.Debug("Added capref to scope", "sym", sym, "scope", c.scope)
 		}
 	} else {
 		c.errors.Add(n.Pos(), err.Error())

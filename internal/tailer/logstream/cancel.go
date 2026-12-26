@@ -4,11 +4,10 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"strings"
 	"time"
-
-	"github.com/golang/glog"
 )
 
 // ReadDeadliner has a SetReadDeadline function to be used for interrupting reads.
@@ -22,9 +21,9 @@ type ReadDeadliner interface {
 func SetReadDeadlineOnDone(ctx context.Context, d ReadDeadliner) {
 	go func() {
 		<-ctx.Done()
-		glog.V(1).Info("cancelled, setting read deadline to interrupt read")
+		slog.Debug("cancelled, setting read deadline to interrupt read")
 		if err := d.SetReadDeadline(time.Now()); err != nil {
-			glog.V(1).Infof("SetReadDeadline() -> %v", err)
+			slog.Debug("SetReadDeadline failed", "err", err)
 		}
 	}()
 }

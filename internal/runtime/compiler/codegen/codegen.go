@@ -5,11 +5,11 @@ package codegen
 
 import (
 	"fmt"
+	"log/slog"
 	"math"
 	"regexp"
 	"time"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/metrics/datum"
 	"github.com/jaqx0r/mtail/internal/runtime/code"
@@ -52,7 +52,7 @@ func (c *codegen) errorf(pos *position.Position, format string, args ...interfac
 }
 
 func (c *codegen) emit(n ast.Node, opcode code.Opcode, operand interface{}) {
-	glog.V(2).Infof("emitting `%s %v' from line %d node %#v\n", opcode, operand, n.Pos().Line, n)
+	slog.Debug("emitting instruction", "opcode", opcode, "operand", operand, "line", n.Pos().Line, "node", fmt.Sprintf("%#v", n))
 	c.obj.Program = append(c.obj.Program, code.Instr{opcode, operand, n.Pos().Line})
 }
 
@@ -100,7 +100,7 @@ func (c *codegen) VisitBefore(node ast.Node) (ast.Visitor, ast.Node) {
 			dtyp = metrics.Buckets
 		default:
 			if !types.IsComplete(t) {
-				glog.Infof("Incomplete type %v for %#v", t, n)
+				slog.Info("Incomplete type", "type", t, "node", fmt.Sprintf("%#v", n))
 			}
 			dtyp = metrics.Int
 		}
@@ -318,7 +318,7 @@ func (c *codegen) VisitBefore(node ast.Node) (ast.Visitor, ast.Node) {
 		// then iterate over the decorator's nodes
 		ast.Walk(c, n.Decl.Block)
 		if len(c.decos) > decoLen {
-			glog.V(1).Info("Too many blocks on stack, was there no `next' in the last one?")
+			slog.Debug("Too many blocks on stack, was there no `next' in the last one?")
 		}
 		return nil, n
 
@@ -663,7 +663,7 @@ func (c *codegen) VisitAfter(node ast.Node) ast.Node {
 }
 
 func (c *codegen) emitConversion(n ast.Node, inType, outType types.Type) error {
-	glog.V(2).Infof("Conversion: %q to %q", inType, outType)
+	slog.Debug("Conversion", "from", inType, "to", outType)
 	switch {
 	case types.Equals(types.Int, inType) && types.Equals(types.Float, outType):
 		c.emit(n, code.I2f, nil)

@@ -20,7 +20,6 @@ go_library(
         "//internal/logline",
         "//internal/telemetry",
         "//internal/waker",
-        "@com_github_golang_glog//:glog",
         "@io_opentelemetry_go_otel//:otel",
         "@io_opentelemetry_go_otel//attribute",
         "@io_opentelemetry_go_otel//codes",
@@ -50,47 +49,36 @@ go_test(
         "@com_github_google_go_cmp//cmp/cmpopts",
     ] + select({
         "@rules_go//go/platform:aix": [
-            "@com_github_golang_glog//:glog",
             "@org_golang_x_sys//unix",
         ],
         "@rules_go//go/platform:android": [
-            "@com_github_golang_glog//:glog",
             "@org_golang_x_sys//unix",
         ],
         "@rules_go//go/platform:darwin": [
-            "@com_github_golang_glog//:glog",
             "@org_golang_x_sys//unix",
         ],
         "@rules_go//go/platform:dragonfly": [
-            "@com_github_golang_glog//:glog",
             "@org_golang_x_sys//unix",
         ],
         "@rules_go//go/platform:freebsd": [
-            "@com_github_golang_glog//:glog",
             "@org_golang_x_sys//unix",
         ],
         "@rules_go//go/platform:illumos": [
-            "@com_github_golang_glog//:glog",
             "@org_golang_x_sys//unix",
         ],
         "@rules_go//go/platform:ios": [
-            "@com_github_golang_glog//:glog",
             "@org_golang_x_sys//unix",
         ],
         "@rules_go//go/platform:linux": [
-            "@com_github_golang_glog//:glog",
             "@org_golang_x_sys//unix",
         ],
         "@rules_go//go/platform:netbsd": [
-            "@com_github_golang_glog//:glog",
             "@org_golang_x_sys//unix",
         ],
         "@rules_go//go/platform:openbsd": [
-            "@com_github_golang_glog//:glog",
             "@org_golang_x_sys//unix",
         ],
         "@rules_go//go/platform:solaris": [
-            "@com_github_golang_glog//:glog",
             "@org_golang_x_sys//unix",
         ],
         "//conditions:default": [],

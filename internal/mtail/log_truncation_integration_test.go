@@ -4,11 +4,11 @@
 package mtail_test
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/mtail"
 	"github.com/jaqx0r/mtail/internal/testutil"
 )
@@ -44,7 +44,7 @@ func TestLogTruncation(t *testing.T) {
 	err := f.Close()
 	testutil.FatalIfErr(t, err)
 
-	glog.Info("truncate")
+	slog.Info("truncate")
 	f, err = os.OpenFile(logFile, os.O_TRUNC|os.O_WRONLY, 0o600)
 	testutil.FatalIfErr(t, err)
 	defer f.Close()

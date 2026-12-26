@@ -6,10 +6,10 @@ package logstream
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net"
 	"sync"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/logline"
 	"github.com/jaqx0r/mtail/internal/waker"
 )
@@ -54,7 +54,7 @@ func (ss *socketStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wa
 		logErrors.Add(ss.address, 1)
 		return err
 	}
-	glog.V(2).Infof("stream(%s): opened new socket listener %+v", ss.sourcename, l)
+	slog.Debug("opened new socket listener", "stream", ss.sourcename, "listener", l)
 
 	// signals when a connection has been opened
 	started := make(chan struct{})
@@ -71,10 +71,10 @@ func (ss *socketStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wa
 		if !ss.oneShot {
 			<-ctx.Done()
 		}
-		glog.V(2).Infof("stream(%s): closing listener", ss.sourcename)
+		slog.Debug("closing listener", "stream", ss.sourcename)
 		err := l.Close()
 		if err != nil {
-			glog.Info(err)
+			slog.Info("failed to close listener", "stream", ss.sourcename, "err", err)
 		}
 		connWg.Wait()
 		close(ss.lines)
@@ -88,15 +88,15 @@ func (ss *socketStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wa
 		for {
 			c, err := l.Accept()
 			if err != nil {
-				glog.Info(err)
+				slog.Info("accept error", "stream", ss.sourcename, "err", err)
 				return
 			}
-			glog.V(2).Infof("stream(%s): got new conn %v", ss.sourcename, c)
+			slog.Debug("got new conn", "stream", ss.sourcename, "conn", c)
 			connWg.Add(1)
 			go ss.handleConn(ctx, &connWg, waker, c)
 			connOnce.Do(func() { close(started) })
 			if ss.oneShot {
-				glog.Infof("stream(%s): oneshot mode, exiting accept loop", ss.sourcename)
+				slog.Info("oneshot mode, exiting accept loop", "stream", ss.sourcename)
 				return
 			}
 		}
@@ -111,12 +111,12 @@ func (ss *socketStream) handleConn(ctx context.Context, wg *sync.WaitGroup, wake
 	lr := NewLineReader(ss.sourcename, ss.lines, c, defaultReadBufferSize, ss.cancel)
 	var total int
 	defer func() {
-		glog.V(2).Infof("stream(%s): read total %d bytes from %s", ss.sourcename, c, total)
-		glog.V(2).Infof("stream(%s): closing connection, %v", ss.sourcename, c)
+		slog.Debug("read total bytes from conn", "stream", ss.sourcename, "total", total, "conn", c)
+		slog.Debug("closing connection", "stream", ss.sourcename, "conn", c)
 		err := c.Close()
 		if err != nil {
 			logErrors.Add(ss.address, 1)
-			glog.Info(err)
+			slog.Info("failed to close connection", "stream", ss.sourcename, "err", err)
 		}
 		lr.Finish(ctx)
 		logCloses.Add(ss.address, 1)
@@ -127,7 +127,7 @@ func (ss *socketStream) handleConn(ctx context.Context, wg *sync.WaitGroup, wake
 
 	for {
 		n, err := lr.ReadAndSend(ctx)
-		glog.V(2).Infof("stream(%s): read %d bytes, err is %v", ss.sourcename, n, err)
+		slog.Debug("read from socket", "stream", ss.sourcename, "bytes", n, "err", err)
 
 		if n > 0 {
 			total += n
@@ -139,19 +139,19 @@ func (ss *socketStream) handleConn(ctx context.Context, wg *sync.WaitGroup, wake
 		}
 
 		if IsExitableError(err) {
-			glog.V(2).Infof("stream(%s): exiting, conn has error %s", ss.sourcename, err)
+			slog.Debug("exiting, conn has error", "stream", ss.sourcename, "err", err)
 			return
 		}
 
 		// Yield and wait
-		glog.V(2).Infof("stream(%s): waiting", ss.sourcename)
+		slog.Debug("waiting", "stream", ss.sourcename)
 		select {
 		case <-ctx.Done():
 			// Exit after next read attempt.
-			glog.V(2).Infof("stream(%s:%s): context cancelled, exiting after next read timeout", ss.scheme, ss.address)
+			slog.Debug("context cancelled, exiting after next read timeout", "scheme", ss.scheme, "address", ss.address)
 		case <-waker.Wake():
 			// sleep until next Wake()
-			glog.V(2).Infof("stream(%s): Wake received", ss.sourcename)
+			slog.Debug("wake received", "stream", ss.sourcename)
 		}
 	}
 }

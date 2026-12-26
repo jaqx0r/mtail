@@ -67,7 +67,7 @@ The last couple of actions for state 14 say we can expect a `LCURLY` (token name
 Run a parser test with debugging flags enabled, and we can see how the parser and lexer see the input:
 
 ```
-go test -run TestParseInvalidPrograms/pattern_without_block --logtostderr --mtailDebug=3 --parser_test_debug
+go test -run TestParseInvalidPrograms/pattern_without_block --mtailDebug=3 --parser_test_debug
 ```
 
 `mtailDebug` at 2 dumps the parser states being traversed, and 3 includes the lexer token stream as well.

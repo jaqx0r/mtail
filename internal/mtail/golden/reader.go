@@ -6,13 +6,14 @@ package golden
 import (
 	"bufio"
 	"io"
+	"log/slog"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/metrics/datum"
 )
@@ -25,9 +26,9 @@ func ReadTestData(file io.Reader, programfile string) metrics.MetricSlice {
 	prog := filepath.Base(programfile)
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
-		glog.V(2).Infof("'%s'\n", scanner.Text())
+		slog.Debug("golden line", "line", scanner.Text())
 		match := varRe.FindStringSubmatch(scanner.Text())
-		glog.V(2).Infof("len match: %d\n", len(match))
+		slog.Debug("match length", "len", len(match))
 		if len(match) == 0 {
 			continue
 		}
@@ -35,7 +36,7 @@ func ReadTestData(file io.Reader, programfile string) metrics.MetricSlice {
 		vals := make([]string, 0)
 		if match[3] != "" {
 			for _, pair := range strings.Split(match[3], ",") {
-				glog.V(2).Infof("pair: %s\n", pair)
+				slog.Debug("pair", "pair", pair)
 				kv := strings.Split(pair, "=")
 				keys = append(keys, kv[0])
 				if kv[1] != "" {
@@ -60,7 +61,7 @@ func ReadTestData(file io.Reader, programfile string) metrics.MetricSlice {
 		case "histogram":
 			kind = metrics.Histogram
 		}
-		glog.V(2).Infof("match[4]: %q", match[4])
+		slog.Debug("match[4]", "value", match[4])
 		typ := metrics.Int
 		var (
 			ival int64
@@ -78,10 +79,10 @@ func ReadTestData(file io.Reader, programfile string) metrics.MetricSlice {
 					typ = metrics.String
 				}
 			}
-			glog.V(2).Infof("type is %q", typ)
+			slog.Debug("type", "type", typ)
 		}
 		var timestamp time.Time
-		glog.V(2).Infof("match 5: %q\n", match[5])
+		slog.Debug("match[5]", "value", match[5])
 		if match[5] != "" {
 			timestamp, err = time.Parse(time.RFC3339, match[5])
 			if err != nil {
@@ -89,17 +90,17 @@ func ReadTestData(file io.Reader, programfile string) metrics.MetricSlice {
 				if err == nil {
 					timestamp = time.Unix(j/1000000000, j%1000000000)
 				} else {
-					glog.V(2).Info(err)
+					slog.Debug("golden parse error", "err", err)
 				}
 			}
 		}
-		glog.V(2).Infof("timestamp is %s which is %v in unix", timestamp.Format(time.RFC3339), timestamp.Unix())
+		slog.Debug("timestamp", "rfc3339", timestamp.Format(time.RFC3339), "unix", timestamp.Unix())
 
 		// Now we have enough information to get or create a metric.
 		m := store.FindMetricOrNil(match[2], prog)
 		if m != nil {
 			if m.Type != typ {
-				glog.V(2).Infof("The type of the fetched metric is not %s: %s", typ, m)
+				slog.Debug("The type of the fetched metric does not match", "expected", typ, "metric", m)
 				continue
 			}
 		} else {
@@ -107,7 +108,8 @@ func ReadTestData(file io.Reader, programfile string) metrics.MetricSlice {
 			if kind == metrics.Counter && len(keys) == 0 {
 				d, err := m.GetDatum()
 				if err != nil {
-					glog.Fatal(err)
+					slog.Error("failed to add golden metric", "err", err)
+					os.Exit(1)
 				}
 				// Initialize to zero at the zero time.
 				switch typ {
@@ -117,36 +119,36 @@ func ReadTestData(file io.Reader, programfile string) metrics.MetricSlice {
 					datum.SetFloat(d, 0, time.Unix(0, 0))
 				}
 			}
-			glog.V(2).Infof("making a new %v\n", m)
+			slog.Debug("making a new metric", "metric", m)
 			if err := store.Add(m); err != nil {
-				glog.Infof("Failed to add metric %v to store: %s", m, err)
+				slog.Info("Failed to add metric to store", "metric", m, "err", err)
 			}
 		}
 
 		if match[4] != "" {
 			d, err := m.GetDatum(vals...)
 			if err != nil {
-				glog.V(2).Infof("Failed to get datum: %s", err)
+				slog.Debug("Failed to get datum", "err", err)
 				continue
 			}
-			glog.V(2).Infof("got datum %v", d)
+			slog.Debug("got datum", "datum", d)
 
 			switch typ {
 			case metrics.Int:
-				glog.V(2).Infof("setting %v with vals %v to %v at %v\n", d, vals, ival, timestamp)
+				slog.Debug("setting int datum", "datum", d, "vals", vals, "val", ival, "timestamp", timestamp)
 				datum.SetInt(d, ival, timestamp)
 			case metrics.Float:
-				glog.V(2).Infof("setting %v with vals %v to %v at %v\n", d, vals, fval, timestamp)
+				slog.Debug("setting float datum", "datum", d, "vals", vals, "val", fval, "timestamp", timestamp)
 				datum.SetFloat(d, fval, timestamp)
 			case metrics.String:
-				glog.V(2).Infof("setting %v with vals %v to %v at %v\n", d, vals, sval, timestamp)
+				slog.Debug("setting string datum", "datum", d, "vals", vals, "val", sval, "timestamp", timestamp)
 				datum.SetString(d, sval, timestamp)
 			}
 		}
-		glog.V(2).Infof("Metric is now %s", m)
+		slog.Debug("Metric is now", "metric", m)
 	}
 	if err := scanner.Err(); err != nil {
-		glog.Info(err)
+		slog.Info("golden reader scanner error", "err", err)
 	}
 
 	storeList := make([]*metrics.Metric, 0)

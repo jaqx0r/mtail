@@ -16,9 +16,6 @@ import (
 
 func TestBasicTail(t *testing.T) {
 	testutil.SkipIfShort(t)
-	if testing.Verbose() {
-		testutil.SetFlag(t, "vmodule", "tail=2,filestream=2")
-	}
 	logDir := testutil.TestTempDir(t)
 
 	m := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(logDir+"/*"), mtail.ProgramPath("../../examples/linecount.mtail"))

@@ -6,10 +6,10 @@ package logstream
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net"
 	"sync"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/logline"
 	"github.com/jaqx0r/mtail/internal/waker"
 )
@@ -53,7 +53,7 @@ func (ds *dgramStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wak
 		logErrors.Add(ds.address, 1)
 		return err
 	}
-	glog.V(2).Infof("stream(%s): opened new datagram socket %v", ds.sourcename, c)
+	slog.Debug("opened new datagram socket", "stream", ds.sourcename, "conn", c)
 	lr := NewLineReader(ds.sourcename, ds.lines, &dgramConn{c}, datagramReadBufferSize, ds.cancel)
 	var total int
 	wg.Add(1)
@@ -63,12 +63,12 @@ func (ds *dgramStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wak
 		ctx, cancel = context.WithCancel(ctx)
 		defer cancel()
 		defer func() {
-			glog.V(2).Infof("stream(%s): read total %d bytes", ds.sourcename, total)
-			glog.V(2).Infof("stream(%s): closing connection", ds.sourcename)
+			slog.Debug("read total bytes", "stream", ds.sourcename, "total", total)
+			slog.Debug("closing connection", "stream", ds.sourcename)
 			err := c.Close()
 			if err != nil {
 				logErrors.Add(ds.address, 1)
-				glog.Info(err)
+				slog.Info("failed to close connection", "stream", ds.sourcename, "err", err)
 			}
 			logCloses.Add(ds.address, 1)
 			lr.Finish(ctx)
@@ -79,19 +79,19 @@ func (ds *dgramStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wak
 
 		for {
 			n, err := lr.ReadAndSend(ctx)
-			glog.V(2).Infof("stream(%s): read %d bytes, err is %v", ds.sourcename, n, err)
+			slog.Debug("read from datagram socket", "stream", ds.sourcename, "bytes", n, "err", err)
 
 			// This is a test-only trick that says if we've already put this
 			// logstream in graceful shutdown, then a zero-byte read is
 			// equivalent to an "EOF" in connection and file oriented streams.
 			if n == 0 {
 				if oneShot {
-					glog.V(2).Infof("stream(%s): exiting because zero byte read and one shot", ds.sourcename)
+					slog.Debug("exiting because zero byte read and one shot", "stream", ds.sourcename)
 					return
 				}
 				select {
 				case <-ctx.Done():
-					glog.V(2).Infof("stream(%s): exiting because zero byte read after cancellation", ds.sourcename)
+					slog.Debug("exiting because zero byte read after cancellation", "stream", ds.sourcename)
 					return
 				default:
 				}
@@ -107,12 +107,12 @@ func (ds *dgramStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wak
 			}
 
 			if IsExitableError(err) {
-				glog.V(2).Infof("stream(%s): exiting, stream has error %s", ds.sourcename, err)
+				slog.Debug("exiting, stream has error", "stream", ds.sourcename, "err", err)
 				return
 			}
 
 			// Yield and wait
-			glog.V(2).Infof("stream(%s): waiting", ds.sourcename)
+			slog.Debug("waiting", "stream", ds.sourcename)
 			select {
 			case <-ctx.Done():
 				// Exit after next read attempt.
@@ -121,10 +121,10 @@ func (ds *dgramStream) stream(ctx context.Context, wg *sync.WaitGroup, waker wak
 				// written to.  The file is not technically yet at EOF so
 				// we need to go back and try one more read.  We'll exit
 				// the stream in the zero byte handler above.
-				glog.V(2).Infof("stream(%s): context cancelled, exiting after next zero byte read", ds.scheme, ds.address)
+				slog.Debug("context cancelled, exiting after next zero byte read", "scheme", ds.scheme, "address", ds.address)
 			case <-waker.Wake():
 				// sleep until next Wake()
-				glog.V(2).Infof("stream(%s): Wake received", ds.sourcename)
+				slog.Debug("wake received", "stream", ds.sourcename)
 			}
 		}
 	}()

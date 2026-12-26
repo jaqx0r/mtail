@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 	"math"
 	"regexp"
 	"runtime/debug"
@@ -18,7 +19,6 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/logline"
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/metrics/datum"
@@ -140,9 +140,10 @@ type VM struct {
 	runtimeErrorMu sync.RWMutex // protects runtimeError
 	runtimeError   string       // records the last runtime error from errorf()
 
-	env              Env   // Host runtime environment.
-	logRuntimeErrors bool  // Emit runtime errors to the log.
-	trace            []int // Record program counter in program execution, for testing.
+	env              Env          // Host runtime environment.
+	logger           *slog.Logger // Structured logger.
+	logRuntimeErrors bool         // Emit runtime errors to the log.
+	trace            []int        // Record program counter in program execution, for testing.
 }
 
 // Push a value onto the stack.
@@ -174,26 +175,28 @@ func (v *VM) errorf(format string, args ...interface{}) {
 	} else {
 		v.runtimeError += fmt.Sprintf("Full input text was nil")
 	}
-	if v.logRuntimeErrors || bool(glog.V(1)) {
-		glog.Error(v.name + ": Runtime error: " + v.runtimeError)
-
-		glog.Infof("Set logging verbosity higher (-v1 or more) to see full VM state dump.")
+	debugEnabled := v.logger.Enabled(context.Background(), slog.LevelDebug)
+	if v.logRuntimeErrors || debugEnabled {
+		v.logger.Error(v.name+": Runtime error: "+v.runtimeError, "prog", v.name)
+		if !debugEnabled {
+			v.logger.Info("Set logging level to debug to see full VM state dump.")
+		}
 	}
-	if glog.V(1) {
-		glog.Infof("VM stack:\n%s", debug.Stack())
-		glog.Infof("Dumping vm state")
-		glog.Infof("Name: %s", v.name)
-		glog.Infof("Input: %#v", v.input)
-		glog.Infof("Thread:")
-		glog.Infof(" PC %v", v.t.pc-1)
-		glog.Infof(" Matched %v", v.t.matched)
-		glog.Infof(" Matches %v", v.t.matches)
-		glog.Infof(" Timestamp %v", v.t.time)
-		glog.Infof(" Stack %v", v.t.stack)
-		glog.Infof(v.DumpByteCode())
+	if debugEnabled {
+		v.logger.Debug("VM state dump",
+			"name", v.name,
+			"stack_trace", string(debug.Stack()),
+			"input", fmt.Sprintf("%#v", v.input),
+			"pc", v.t.pc-1,
+			"matched", v.t.matched,
+			"matches", fmt.Sprintf("%v", v.t.matches),
+			"timestamp", v.t.time,
+			"stack", fmt.Sprintf("%v", v.t.stack),
+			"bytecode", v.DumpByteCode(),
+		)
 	}
 	if v.trace != nil {
-		glog.Infof("Execution Trace: %v", v.trace)
+		v.logger.Info("Execution Trace", "trace", v.trace)
 	}
 	v.runtimeErrorMu.Unlock()
 	v.terminate = true
@@ -1114,6 +1117,15 @@ func TraceExecution() Option {
 	}
 }
 
+// Logger sets the structured logger used by the VM.
+func Logger(l *slog.Logger) Option {
+	return func(v *VM) {
+		if l != nil {
+			v.logger = l
+		}
+	}
+}
+
 func New(name string, obj *code.Object, env Env, opts ...Option) *VM {
 	if env == nil {
 		env = defaultEnv{}
@@ -1128,6 +1140,7 @@ func New(name string, obj *code.Object, env Env, opts ...Option) *VM {
 		initProg:  obj.InitProgram,
 		timeMemos: timeParseCache{entries: make(map[string]time.Time, timeParseCacheSize)},
 		env:       env,
+		logger:    slog.Default(),
 		t: thread{
 			matches: make([]matchResult, len(obj.Regexps)),
 			stack:   make([]interface{}, 0),
@@ -1204,7 +1217,7 @@ func (v *VM) DumpByteCode() string {
 		fmt.Fprintf(w, "\t%d\t%s\t%v\t%d\t\n", n, i.Opcode, i.Operand, i.SourceLine+1)
 	}
 	if err := w.Flush(); err != nil {
-		glog.Infof("flush error: %s", err)
+		v.logger.Info("flush error", "err", err)
 	}
 	if len(v.initProg) > 0 {
 		fmt.Fprintln(b, "\nInit Program:")
@@ -1215,7 +1228,7 @@ func (v *VM) DumpByteCode() string {
 			fmt.Fprintf(w2, "\t%d\t%s\t%v\t%d\t\n", n, i.Opcode, i.Operand, i.SourceLine+1)
 		}
 		if err := w2.Flush(); err != nil {
-			glog.Infof("flush error: %s", err)
+			v.logger.Info("flush error", "err", err)
 		}
 	}
 	return b.String()
@@ -1233,10 +1246,10 @@ func (v *VM) RuntimeErrorString() string {
 // down and the loader signalled via the given waitgroup.
 func (v *VM) Run(lines <-chan *logline.LogLine, wg *sync.WaitGroup) {
 	defer wg.Done()
-	glog.V(1).Infof("started VM %q", v.name)
+	v.logger.Debug("started VM", "name", v.name)
 	ctx := context.TODO()
 	for line := range lines {
 		v.ProcessLogLine(ctx, line)
 	}
-	glog.Infof("VM %q finished", v.name)
+	v.logger.Info("VM finished", "name", v.name)
 }

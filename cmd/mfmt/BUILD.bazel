@@ -8,7 +8,6 @@ go_library(
     deps = [
         "//internal/runtime/compiler/checker",
         "//internal/runtime/compiler/parser",
-        "@com_github_golang_glog//:glog",
     ],
 )
 

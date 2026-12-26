@@ -10,7 +10,6 @@ go_library(
         "//internal/metrics",
         "//internal/mtail",
         "//internal/waker",
-        "@com_github_golang_glog//:glog",
     ],
 )
 

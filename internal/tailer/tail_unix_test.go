@@ -7,11 +7,11 @@ package tailer
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/logline"
 	"github.com/jaqx0r/mtail/internal/testutil"
 	"golang.org/x/sys/unix"
@@ -40,20 +40,20 @@ func TestTailerOpenRetries(t *testing.T) {
 	// There testTail includes a pattern poller for tmpDir.  Make sure we wait for both.
 	ta.awakenPattern(1, 2)
 
-	glog.Info("remove")
+	slog.Info("remove")
 	if err := os.Remove(logfile); err != nil {
 		t.Fatal(err)
 	}
 	ta.awakenPattern(2, 2)
 
-	glog.Info("openfile")
+	slog.Info("openfile")
 	f, err := os.OpenFile(logfile, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0)
 	testutil.FatalIfErr(t, err)
 	//nolint:staticcheck // test code
 	defer f.Close()
 
 	ta.awakenPattern(2, 2)
-	glog.Info("chmod")
+	slog.Info("chmod")
 	if err := os.Chmod(logfile, 0o666); err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestTailerOpenRetries(t *testing.T) {
 	ta.awakenPattern(2, 2) // discover the logfile
 	ta.awakenStreams(1, 1) // force sync to EOF
 
-	glog.Info("write string")
+	slog.Info("write string")
 	testutil.WriteString(t, f, "\n")
 	ta.awakenStreams(1, 1)
 

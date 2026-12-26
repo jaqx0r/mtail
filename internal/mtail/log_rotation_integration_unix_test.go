@@ -7,12 +7,12 @@ package mtail_test
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/mtail"
 	"github.com/jaqx0r/mtail/internal/testutil"
 )
@@ -59,7 +59,7 @@ func TestLogRotationByRename(t *testing.T) {
 
 			logClosedCheck := m.ExpectMapTelemetryDeltaWithDeadline("log_closes_total", logFile, 1)
 			logCompletedCheck := m.ExpectTelemetryDeltaWithDeadline("log_count", -1)
-			glog.Info("rename")
+			slog.Info("rename")
 			err = os.Rename(logFile, logFile+".1")
 			testutil.FatalIfErr(t, err)
 			if tc {
@@ -70,7 +70,7 @@ func TestLogRotationByRename(t *testing.T) {
 				logClosedCheck()    // barrier until filestream closes fd
 				logCompletedCheck() // barrier until the logstream is removed from tailer
 			}
-			glog.Info("create")
+			slog.Info("create")
 			f = testutil.TestOpenFile(t, logFile)
 			m.AwakenPatternPollers(1, 1)
 			m.AwakenLogStreams(0, 1)

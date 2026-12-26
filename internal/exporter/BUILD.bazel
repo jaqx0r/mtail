@@ -18,7 +18,6 @@ go_library(
         "//internal/metrics",
         "//internal/metrics/datum",
         "//internal/telemetry",
-        "@com_github_golang_glog//:glog",
         "@com_github_pkg_errors//:errors",
         "@com_github_prometheus_client_golang//prometheus",
         "@com_github_prometheus_common//expfmt",

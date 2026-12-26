@@ -7,7 +7,6 @@ toolchain go1.27.5
 require (
 	github.com/bazelbuild/rules_go v0.66.0
 	github.com/charithe/durationcheck v0.0.11
-	github.com/golang/glog v1.2.5
 	github.com/google/go-cmp v0.7.0
 	github.com/gostaticanalysis/nilerr v0.1.2
 	github.com/moricho/tparallel v0.3.2

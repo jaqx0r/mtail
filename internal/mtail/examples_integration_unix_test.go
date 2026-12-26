@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -17,7 +18,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/metrics/datum"
 	"github.com/jaqx0r/mtail/internal/mtail"
@@ -58,7 +58,7 @@ func TestFilePipeStreamComparison(t *testing.T) {
 					testutil.FatalIfErr(t, err)
 					n, err := io.Copy(pipe, source)
 					testutil.FatalIfErr(t, err)
-					glog.Infof("Copied %d bytes into pipe", n)
+					slog.Info("Copied bytes into pipe", "bytes", n)
 					source.Close()
 					pipe.Close()
 				}()
@@ -169,18 +169,18 @@ func TestFileSocketStreamComparison(t *testing.T) {
 						}
 						n, err := io.Copy(s, source)
 						testutil.FatalIfErr(t, err)
-						glog.Infof("Copied %d bytes into socket", n)
+						slog.Info("Copied bytes into socket", "bytes", n)
 						if scheme == "unixgram" {
 							// Write zero bytes after Stop is called to signal that this is the "end of the stream".
 							for {
 								_, err = s.Write([]byte{})
 								if err == nil {
-									glog.Infof("Zero bytes written to socket to signal EOF")
+									slog.Info("Zero bytes written to socket to signal EOF")
 									break
 								}
 								var netErr net.Error
 								if errors.As(err, &netErr) && netErr.Timeout() {
-									glog.Infof("Write timeout")
+									slog.Info("Write timeout")
 									time.Sleep(1 * time.Second)
 								} else {
 									testutil.FatalIfErr(t, err)

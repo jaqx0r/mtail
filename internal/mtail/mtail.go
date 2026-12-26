@@ -6,13 +6,13 @@ package mtail
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/pprof"
 	"sync"
 	"time"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/exporter"
 	"github.com/jaqx0r/mtail/internal/logline"
 	"github.com/jaqx0r/mtail/internal/metrics"
@@ -57,6 +57,8 @@ type Server struct {
 	compileOnly        bool   // if set, mtail compiles programs then exit
 	httpDebugEndpoints bool   // if set, mtail will enable debug endpoints
 	httpInfoEndpoints  bool   // if set, mtail will enable info endpoints for progz and varz
+
+	logger *slog.Logger
 }
 
 // We can only copy the build info once to the version library.  Protects tests from data races.
@@ -116,7 +118,7 @@ func (m *Server) initHTTPServer() error {
 	defer close(initDone)
 
 	if m.listener == nil {
-		glog.Info("no listen address configured, not starting http server")
+		m.logger.Info("no listen address configured, not starting http server")
 		return nil
 	}
 
@@ -155,7 +157,7 @@ func (m *Server) initHTTPServer() error {
 	go func() {
 		defer wg.Done()
 		<-initDone
-		glog.Infof("Listening on %s", m.listener.Addr())
+		m.logger.Info("Listening", "addr", m.listener.Addr())
 		if err := srv.Serve(m.listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errc <- err
 		}
@@ -166,14 +168,14 @@ func (m *Server) initHTTPServer() error {
 		<-initDone
 		select {
 		case err := <-errc:
-			glog.Info(err)
+			m.logger.Info("http server error", "err", err)
 		case <-m.ctx.Done():
-			glog.Info("Shutdown requested.")
+			m.logger.Info("Shutdown requested.")
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			srv.SetKeepAlivesEnabled(false)
 			if err := srv.Shutdown(ctx); err != nil {
-				glog.Info(err)
+				m.logger.Info("http server shutdown error", "err", err)
 			}
 		}
 		// Wait for the Serve routine to exit.
@@ -192,7 +194,8 @@ func New(ctx context.Context, store *metrics.Store, options ...Option) (*Server,
 		ready: make(chan struct{}),
 		// Using a non-pedantic registry means we can be looser with metrics that
 		// are not fully specified at startup.
-		reg: prometheus.NewRegistry(),
+		reg:    prometheus.NewRegistry(),
+		logger: slog.Default(),
 	}
 	m.ctx, m.cancel = context.WithCancel(ctx)
 	m.rOpts = append(m.rOpts, runtime.PrometheusRegisterer(m.reg))
@@ -200,6 +203,8 @@ func New(ctx context.Context, store *metrics.Store, options ...Option) (*Server,
 	if err := m.SetOption(options...); err != nil {
 		return nil, err
 	}
+	m.tOpts = append(m.tOpts, tailer.Logger(m.logger))
+	m.rOpts = append(m.rOpts, runtime.Logger(m.logger))
 	return m, nil
 }
 
@@ -233,7 +238,7 @@ func (m *Server) Run() error {
 	close(m.ready)
 	m.wg.Wait()
 	if m.compileOnly {
-		glog.Info("compile-only is set, exiting")
+		m.logger.Info("compile-only is set, exiting")
 		return nil
 	}
 	return nil

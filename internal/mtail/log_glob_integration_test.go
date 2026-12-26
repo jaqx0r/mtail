@@ -4,11 +4,11 @@
 package mtail_test
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/mtail"
 	"github.com/jaqx0r/mtail/internal/testutil"
 )
@@ -249,5 +249,5 @@ func TestGlobRelativeAfterStart(t *testing.T) {
 		logCountCheck()
 	}
 
-	glog.Infof("end")
+	slog.Info("end")
 }

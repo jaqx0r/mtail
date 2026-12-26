@@ -5,9 +5,9 @@ package compiler
 
 import (
 	"io"
+	"log/slog"
 	"path/filepath"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/runtime/code"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/ast"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/checker"
@@ -97,7 +97,7 @@ func (c *Compiler) Compile(name string, input io.Reader) (obj *code.Object, err 
 	}
 	if c.emitAst {
 		s := parser.Sexp{}
-		glog.Infof("%s AST:\n%s", name, s.Dump(ast))
+		slog.Info("AST", "name", name, "ast", s.Dump(ast))
 	}
 
 	if !c.disableOptimisation {
@@ -107,7 +107,7 @@ func (c *Compiler) Compile(name string, input io.Reader) (obj *code.Object, err 
 		}
 		if c.emitAstTypes {
 			s := parser.Sexp{}
-			glog.Infof("Post optimisation %s AST:\n%s", name, s.Dump(ast))
+			slog.Info("Post optimisation AST", "name", name, "ast", s.Dump(ast))
 		}
 	}
 
@@ -118,7 +118,7 @@ func (c *Compiler) Compile(name string, input io.Reader) (obj *code.Object, err 
 	if c.emitAstTypes {
 		s := parser.Sexp{}
 		s.EmitTypes = true
-		glog.Infof("%s AST with Type Annotation:\n%s", name, s.Dump(ast))
+		slog.Info("AST with Type Annotation", "name", name, "ast", s.Dump(ast))
 	}
 
 	if !c.disableOptimisation {
@@ -129,7 +129,7 @@ func (c *Compiler) Compile(name string, input io.Reader) (obj *code.Object, err 
 		if c.emitAstTypes {
 			s := parser.Sexp{}
 			s.EmitTypes = true
-			glog.Infof("Post optimisation %s AST with Type Annotation:\n%s", name, s.Dump(ast))
+			slog.Info("Post optimisation AST with Type Annotation", "name", name, "ast", s.Dump(ast))
 		}
 	}
 

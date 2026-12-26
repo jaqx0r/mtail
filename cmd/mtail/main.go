@@ -7,6 +7,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
 	"runtime"
@@ -14,7 +15,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/exporter"
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/mtail"
@@ -120,10 +120,11 @@ func main() {
 		fmt.Println(buildInfo.String())
 		os.Exit(0)
 	}
-	glog.Info(buildInfo.String())
-	glog.Infof("Commandline: %q", os.Args)
+	slog.Info(buildInfo.String())
+	slog.Info("Commandline", "args", os.Args)
 	if len(flag.Args()) > 0 {
-		glog.Exitf("Too many extra arguments specified: %q\n(the logs flag can be repeated, or the filenames separated by commas.)", flag.Args())
+		slog.Error("Too many extra arguments specified (the logs flag can be repeated, or the filenames separated by commas.)", "args", flag.Args())
+		os.Exit(1)
 	}
 	loc, err := time.LoadLocation(*overrideTimezone)
 	if err != nil {
@@ -131,34 +132,36 @@ func main() {
 		os.Exit(1)
 	}
 	if *blockProfileRate > 0 {
-		glog.Infof("Setting block profile rate to %d", *blockProfileRate)
+		slog.Info("Setting block profile rate", "rate", *blockProfileRate)
 		runtime.SetBlockProfileRate(*blockProfileRate)
 	}
 	if *mutexProfileFraction > 0 {
-		glog.Infof("Setting mutex profile fraction to %d", *mutexProfileFraction)
+		slog.Info("Setting mutex profile fraction", "fraction", *mutexProfileFraction)
 		runtime.SetMutexProfileFraction(*mutexProfileFraction)
 	}
 	if *progs == "" {
-		glog.Exitf("mtail requires programs that instruct it how to extract metrics from logs; please use the flag -progs to specify the directory containing the programs.")
+		slog.Error("mtail requires programs that instruct it how to extract metrics from logs; please use the flag -progs to specify the directory containing the programs.")
+		os.Exit(1)
 	}
 	if !(*dumpBytecode || *dumpAst || *dumpAstTypes || *compileOnly) {
 		if len(logs) == 0 {
-			glog.Exitf("mtail requires the names of logs to follow in order to extract logs from them; please use the flag -logs one or more times to specify glob patterns describing these logs.")
+			slog.Error("mtail requires the names of logs to follow in order to extract logs from them; please use the flag -logs one or more times to specify glob patterns describing these logs.")
+			os.Exit(1)
 		}
 	}
 
 	if *jaegerEndpoint != "" {
-		glog.Warning("--jaeger_endpoint is deprecated and no longer used; configure OTLP tracing via OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT.")
+		slog.Warn("--jaeger_endpoint is deprecated and no longer used; configure OTLP tracing via OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT.")
 	}
 	if *traceSamplePeriod > 0 {
-		glog.Warning("--trace_sample_period is deprecated; use OTEL_TRACES_SAMPLER / OTEL_TRACES_SAMPLER_ARG instead.")
+		slog.Warn("--trace_sample_period is deprecated; use OTEL_TRACES_SAMPLER / OTEL_TRACES_SAMPLER_ARG instead.")
 	}
 	if *pollInterval == 0 {
-		glog.Infof("no poll log data interval specified; defaulting to 250ms poll")
+		slog.Info("no poll log data interval specified; defaulting to 250ms poll")
 		*pollInterval = time.Millisecond * 250
 	}
 	if *pollLogInterval == 0 {
-		glog.Infof("no poll log pattern interval specified; defaulting to 250ms poll")
+		slog.Info("no poll log pattern interval specified; defaulting to 250ms poll")
 		*pollLogInterval = time.Millisecond * 250
 	}
 
@@ -169,7 +172,7 @@ func main() {
 	signal.Notify(sigint, os.Interrupt, syscall.SIGTERM)
 	go func() {
 		sig := <-sigint
-		glog.Infof("Received %+v, exiting...", sig)
+		slog.Info("Received signal, exiting...", "signal", sig)
 		cancel()
 	}()
 
@@ -238,13 +241,13 @@ func main() {
 	}
 	m, err := mtail.New(ctx, store, opts...)
 	if err != nil {
-		glog.Error(err)
+		slog.Error("failed to create mtail server", "err", err)
 		cancel()
 		os.Exit(1) //nolint:gocritic // false positive
 	}
 	err = m.Run()
 	if err != nil {
-		glog.Error(err)
+		slog.Error("mtail server exited with error", "err", err)
 		cancel()
 		os.Exit(1) //nolint:gocritic // false positive
 	}
@@ -253,14 +256,14 @@ func main() {
 		case "prometheus":
 			e, err := exporter.New(ctx, store, eOpts...)
 			if err != nil {
-				glog.Error(err)
+				slog.Error("failed to create exporter", "err", err)
 				cancel()
 				e.Stop()
 				os.Exit(1) //nolint:gocritic // false positive
 			}
 			err = e.Write(os.Stdout)
 			if err != nil {
-				glog.Error(err)
+				slog.Error("failed to write prometheus metrics", "err", err)
 				cancel()
 				e.Stop()
 				os.Exit(1) //nolint:gocritic // false positive
@@ -270,13 +273,13 @@ func main() {
 			os.Exit(0) //nolint:gocritic // false positive
 		case "json":
 			if err := store.WriteMetrics(os.Stdout); err != nil {
-				glog.Error(err)
+				slog.Error("failed to write json metrics", "err", err)
 				os.Exit(1) //nolint:gocritic // false positive
 			}
 			cancel()
 			os.Exit(0) //nolint:gocritic // false positive
 		default:
-			glog.Errorf("unsupported format: %q", *oneShotFormat)
+			slog.Error("unsupported format", "format", *oneShotFormat)
 			cancel()
 			os.Exit(1) //nolint:gocritic // false positive
 		}

@@ -5,9 +5,9 @@ package exporter
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/telemetry"
 )
 
@@ -18,13 +18,13 @@ func (e *Exporter) HandleJSON(w http.ResponseWriter, _ *http.Request) {
 	b, err := json.MarshalIndent(e.store, "", "  ")
 	if err != nil {
 		exportJSONErrors.Add(1)
-		glog.Info("error marshalling metrics into json:", err.Error())
+		slog.Info("error marshalling metrics into json", "err", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("content-type", "application/json")
 	if _, err := w.Write(b); err != nil {
-		glog.Error(err)
+		slog.Error("error writing json response", "err", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
 }

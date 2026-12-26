@@ -4,11 +4,11 @@
 package mtail_test
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/mtail"
 	"github.com/jaqx0r/mtail/internal/testutil"
 )
@@ -38,7 +38,7 @@ func TestMultipleLinesInOneWrite(t *testing.T) {
 		lineCountCheck := m.ExpectTelemetryDeltaWithDeadline("lines_total", 1)
 		n, err := f.WriteString("line 1\n")
 		testutil.FatalIfErr(t, err)
-		glog.Infof("Wrote %d bytes", n)
+		slog.Info("Wrote bytes", "bytes", n)
 		m.AwakenLogStreams(1, 1)
 		lineCountCheck()
 	}
@@ -47,7 +47,7 @@ func TestMultipleLinesInOneWrite(t *testing.T) {
 		lineCountCheck := m.ExpectTelemetryDeltaWithDeadline("lines_total", 2)
 		n, err := f.WriteString("line 2\nline 3\n")
 		testutil.FatalIfErr(t, err)
-		glog.Infof("Wrote %d bytes", n)
+		slog.Info("Wrote bytes", "bytes", n)
 		m.AwakenLogStreams(1, 1)
 		lineCountCheck()
 	}

@@ -9,6 +9,7 @@ import (
 	"container/heap"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"math/rand"
 	"reflect"
 	"strings"
@@ -16,7 +17,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/metrics/datum"
 	"github.com/pkg/errors"
 )
@@ -308,7 +308,7 @@ func (m *Metric) removeOldestDatumLocked() bool {
 				oldestLV = lv
 			}
 		}
-		glog.V(1).Infof("removeOldest: removing oldest LV: %v", oldestLV)
+		slog.Debug("removeOldest: removing oldest LV", "lv", oldestLV)
 		m.removeDatumLocked(oldestLV.Labels...)
 		return true
 	}
@@ -327,7 +327,7 @@ func (m *Metric) removeOldestDatumLocked() bool {
 			m.syncOldestHeapLocked()
 			continue
 		}
-		glog.V(1).Infof("removeOldest: removing oldest LV: %v", lv)
+		slog.Debug("removeOldest: removing oldest LV", "lv", lv)
 		m.removeDatumLocked(lv.Labels...)
 		return true
 	}

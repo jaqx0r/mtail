@@ -7,13 +7,13 @@ package logstream_test
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/logline"
 	"github.com/jaqx0r/mtail/internal/tailer/logstream"
 	"github.com/jaqx0r/mtail/internal/telemetry"
@@ -51,11 +51,11 @@ func TestFileStreamRotation(t *testing.T) {
 
 	awaken(1, 1) // sync to eof
 
-	glog.Info("write 1")
+	slog.Info("write 1")
 	testutil.WriteString(t, f, "1\n")
 	awaken(1, 1)
 
-	glog.Info("rename")
+	slog.Info("rename")
 	testutil.FatalIfErr(t, os.Rename(name, name+".1"))
 	// filestream won't notice if there's a synchronisation point between
 	// rename and create, that path relies on the tailer
@@ -63,7 +63,7 @@ func TestFileStreamRotation(t *testing.T) {
 	defer f.Close()
 
 	awaken(1, 1)
-	glog.Info("write 2")
+	slog.Info("write 2")
 	testutil.WriteString(t, f, "2\n")
 	awaken(1, 1)
 

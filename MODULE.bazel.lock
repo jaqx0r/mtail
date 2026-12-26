@@ -606,11 +606,6 @@
           "version": "v0.0.11"
         },
         {
-          "importpath": "github.com/golang/glog",
-          "sha256": "6e86cbe37163d5e14017888a82c32bbe29e732e9bd66bbe9da8e42e08f6bfdcc",
-          "version": "v1.2.5"
-        },
-        {
           "importpath": "github.com/google/go-cmp",
           "sha256": "31c874a1d2a18e62b0550f823ce7a575c8dec7f8fd9d4fa1959bb12d7f7c0f14",
           "version": "v0.7.0"

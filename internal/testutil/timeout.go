@@ -3,12 +3,11 @@
 package testutil
 
 import (
+	"log/slog"
 	"os"
 	"runtime"
 	"testing"
 	"time"
-
-	"github.com/golang/glog"
 )
 
 // DoOrTimeout runs a check function every interval until deadline, unless the
@@ -23,9 +22,9 @@ func DoOrTimeout(do func() (bool, error), deadline, interval time.Duration) (boo
 		case <-timeout:
 			return false, nil
 		case <-ticker.C:
-			glog.V(2).Infof("tick")
+			slog.Debug("tick")
 			ok, err := do()
-			glog.V(2).Infof("ok, err: %v %v", ok, err)
+			slog.Debug("check result", "ok", ok, "err", err)
 			if err != nil {
 				return false, err
 			}

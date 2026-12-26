@@ -4,6 +4,7 @@
 package runtime
 
 import (
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/logline"
 	"github.com/jaqx0r/mtail/internal/metrics"
 	"github.com/jaqx0r/mtail/internal/testutil"
@@ -89,7 +89,7 @@ func TestLoadProg(t *testing.T) {
 		f := testutil.TestOpenFile(t, filepath.Join(tmpDir, name))
 		n, err := f.WriteString(testProgram)
 		testutil.FatalIfErr(t, err)
-		glog.Infof("Wrote %d bytes", n)
+		slog.Info("Wrote bytes", "bytes", n)
 		err = l.LoadProgram(filepath.Join(tmpDir, name))
 		testutil.FatalIfErr(t, err)
 		f.Close()

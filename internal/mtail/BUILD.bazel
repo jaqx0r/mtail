@@ -22,7 +22,6 @@ go_library(
         "//internal/telemetry",
         "//internal/testutil",
         "//internal/waker",
-        "@com_github_golang_glog//:glog",
         "@com_github_prometheus_client_golang//prometheus",
         "@com_github_prometheus_client_golang//prometheus/collectors",
         "@com_github_prometheus_client_golang//prometheus/collectors/version",
@@ -68,7 +67,6 @@ go_test(
         "//internal/mtail/golden",
         "//internal/testutil",
         "//internal/waker",
-        "@com_github_golang_glog//:glog",
         "@rules_go//go/tools/bazel",
     ] + select({
         "@rules_go//go/platform:aix": [

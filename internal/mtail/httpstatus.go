@@ -7,8 +7,6 @@ import (
 	_ "embed"
 	"html/template"
 	"net/http"
-
-	"github.com/golang/glog"
 )
 
 const statusTemplate = `
@@ -64,11 +62,11 @@ func (m *Server) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	if m.httpInfoEndpoints {
 		err = m.r.WriteStatusHTML(w)
 		if err != nil {
-			glog.Warningf("Error while writing loader status: %s", err)
+			m.logger.Warn("Error while writing loader status", "err", err)
 		}
 		err = m.t.WriteStatusHTML(w)
 		if err != nil {
-			glog.Warningf("Error while writing tailer status: %s", err)
+			m.logger.Warn("Error while writing tailer status", "err", err)
 		}
 	}
 

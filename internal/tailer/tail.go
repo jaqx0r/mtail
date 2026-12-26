@@ -9,13 +9,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sync"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/logline"
 	"github.com/jaqx0r/mtail/internal/tailer/logstream"
 	"github.com/jaqx0r/mtail/internal/telemetry"
@@ -53,6 +53,8 @@ type Tailer struct {
 	logstreamPollWaker waker.Waker                    // Used for waking idle logstreams
 	logstreamsMu       sync.RWMutex                   // protects `logstreams`.
 	logstreams         map[string]logstream.LogStream // Map absolte pathname to logstream reading that pathname.
+
+	logger *slog.Logger
 
 	initDone chan struct{}
 }
@@ -116,6 +118,22 @@ func (opt logstreamPollWaker) apply(t *Tailer) error {
 	return nil
 }
 
+// Logger sets the structured logger used by the Tailer.
+func Logger(l *slog.Logger) Option {
+	return &loggerOption{l}
+}
+
+type loggerOption struct {
+	*slog.Logger
+}
+
+func (opt loggerOption) apply(t *Tailer) error {
+	if opt.Logger != nil {
+		t.logger = opt.Logger
+	}
+	return nil
+}
+
 var (
 	ErrNoLinesChannel = errors.New("Tailer needs a lines channel")
 	ErrNeedsWaitgroup = errors.New("tailer needs a WaitGroup")
@@ -134,6 +152,7 @@ func New(ctx context.Context, wg *sync.WaitGroup, lines chan<- *logline.LogLine,
 		initDone:     make(chan struct{}),
 		globPatterns: make(map[string]struct{}),
 		logstreams:   make(map[string]logstream.LogStream),
+		logger:       slog.Default(),
 	}
 	t.ctx, t.cancel = context.WithCancel(ctx)
 	defer close(t.initDone)
@@ -164,7 +183,7 @@ func New(ctx context.Context, wg *sync.WaitGroup, lines chan<- *logline.LogLine,
 		<-t.initDone
 		<-t.ctx.Done()
 		t.wg.Wait()
-		glog.V(1).InfoContextf(ctx, "tailer finished")
+		t.logger.DebugContext(ctx, "tailer finished")
 		close(t.lines)
 	}()
 
@@ -198,26 +217,26 @@ func (t *Tailer) AddPattern(pattern string) error {
 	path := pattern
 	switch u.Scheme {
 	default:
-		glog.V(2).Infof("AddPattern(%v): %v in path pattern %q, treating as path", pattern, ErrUnsupportedURLScheme, u.Scheme)
+		t.logger.Debug("AddPattern: unsupported URL scheme, treating as path", "pattern", pattern, "scheme", u.Scheme, "err", ErrUnsupportedURLScheme)
 		// Leave path alone per log message
 	case "unix", "unixgram", "tcp", "udp":
 		// Keep the scheme.
-		glog.V(2).Infof("AddPattern(%v): is a socket", path)
+		t.logger.Debug("AddPattern: is a socket", "pattern", path)
 		return t.TailPath(path)
 	case "", "file":
 		// Leave path alone; may contain globs
 	}
 	if logstream.IsStdinPattern(pattern) {
 		// stdin is not really a socket, but it is handled by this codepath and should not be in the globs.
-		glog.V(2).Infof("AddPattern(%v): is stdin", pattern)
+		t.logger.Debug("AddPattern: is stdin", "pattern", pattern)
 		return t.TailPath(pattern)
 	}
 	path, err = filepath.Abs(path)
 	if err != nil {
-		glog.V(2).Infof("AddPattern(%v): couldn't canonicalize path: %v", path, err)
+		t.logger.Debug("AddPattern: couldn't canonicalize path", "path", path, "err", err)
 		return err
 	}
-	glog.V(2).Infof("AddPattern(%v): is a file-like pattern", path)
+	t.logger.Debug("AddPattern: is a file-like pattern", "path", path)
 	t.globPatternsMu.Lock()
 	t.globPatterns[path] = struct{}{}
 	t.globPatternsMu.Unlock()
@@ -228,16 +247,16 @@ func (t *Tailer) AddPattern(pattern string) error {
 func (t *Tailer) Ignore(pathname string) bool {
 	absPath, err := filepath.Abs(pathname)
 	if err != nil {
-		glog.V(2).Infof("Ignore(%v): couldn't get absolute path: %v", pathname, err)
+		t.logger.Debug("Ignore: couldn't get absolute path", "pathname", pathname, "err", err)
 		return true
 	}
 	fi, err := os.Stat(absPath)
 	if err != nil {
-		glog.V(2).Infof("Ignore(%v): couldn't stat: %v", pathname, err)
+		t.logger.Debug("Ignore: couldn't stat", "pathname", pathname, "err", err)
 		return true
 	}
 	if fi.Mode().IsDir() {
-		glog.V(2).Infof("Ignore(%v): is a folder", pathname)
+		t.logger.Debug("Ignore: is a folder", "pathname", pathname)
 		return true
 	}
 	return t.ignoreRegexPattern != nil && t.ignoreRegexPattern.MatchString(fi.Name())
@@ -247,10 +266,10 @@ func (t *Tailer) SetIgnorePattern(pattern string) error {
 	if len(pattern) == 0 {
 		return nil
 	}
-	glog.V(2).Infof("Set filename ignore regex pattern %q", pattern)
+	t.logger.Debug("Set filename ignore regex pattern", "pattern", pattern)
 	ignoreRegexPattern, err := regexp.Compile(pattern)
 	if err != nil {
-		glog.V(2).Infof("Couldn't compile regex %q: %s", pattern, err)
+		t.logger.Debug("Couldn't compile regex", "pattern", pattern, "err", err)
 		fmt.Printf("error: %v\n", err)
 		return err
 	}
@@ -263,7 +282,7 @@ func (t *Tailer) TailPath(pathname string) (err error) {
 	t.logstreamsMu.Lock()
 	defer t.logstreamsMu.Unlock()
 	if _, ok := t.logstreams[pathname]; ok {
-		glog.V(2).Infof("already got a logstream on %q", pathname)
+		t.logger.Debug("already got a logstream", "pathname", pathname)
 		return nil
 	}
 	_, span := tailerTracer.Start(t.ctx, "tailer.TailPath")
@@ -295,7 +314,7 @@ func (t *Tailer) TailPath(pathname string) (err error) {
 		logCount.Add(-1)
 		t.logstreamsMu.Unlock()
 	}()
-	glog.Infof("Tailing %s", pathname)
+	t.logger.Info("Tailing", "pathname", pathname)
 	logCount.Add(1)
 	return nil
 }
@@ -305,10 +324,10 @@ func (t *Tailer) TailPath(pathname string) (err error) {
 // shut down the tailer when there are outstanding patterns to poll for.
 func (t *Tailer) pollLogPattern(pattern string) {
 	if err := t.doPatternGlob(pattern); err != nil {
-		glog.Infof("pollPattern(%v): glob failed: %v", pattern, err)
+		t.logger.Info("pollPattern: glob failed", "pattern", pattern, "err", err)
 	}
 	if t.logPatternPollWaker == nil {
-		glog.Infof("pollPattern(%v): log pattern polling disabled by no waker", pattern)
+		t.logger.Info("pollPattern: log pattern polling disabled by no waker", "pattern", pattern)
 		return
 	}
 	t.wg.Add(1)
@@ -316,17 +335,17 @@ func (t *Tailer) pollLogPattern(pattern string) {
 		defer t.wg.Done()
 		<-t.initDone
 		if t.oneShot {
-			glog.Infof("pollPattern(%v): no polling loop in oneshot mode", pattern)
+			t.logger.Info("pollPattern: no polling loop in oneshot mode", "pattern", pattern)
 			return
 		}
-		glog.V(1).Infof("pollPattern(%v): starting log pattern poll loop", pattern)
+		t.logger.Debug("pollPattern: starting log pattern poll loop", "pattern", pattern)
 		for {
 			select {
 			case <-t.ctx.Done():
 				return
 			case <-t.logPatternPollWaker.Wake():
 				if err := t.doPatternGlob(pattern); err != nil {
-					glog.Infof("pollPattern(%v): glob failed: %v", pattern, err)
+					t.logger.Info("pollPattern: glob failed", "pattern", pattern, "err", err)
 				}
 			}
 		}
@@ -340,19 +359,19 @@ func (t *Tailer) doPatternGlob(pattern string) error {
 	if err != nil {
 		return err
 	}
-	glog.V(1).Infof("doPatternGlob(%v): glob matches: %v", pattern, matches)
+	t.logger.Debug("doPatternGlob: glob matches", "pattern", pattern, "matches", matches)
 	for _, pathname := range matches {
 		if t.Ignore(pathname) {
 			continue
 		}
 		absPath, err := filepath.Abs(pathname)
 		if err != nil {
-			glog.V(2).Infof("doPatternGlob(%v): couldn't get absolute path for %q: %s", pattern, pathname, err)
+			t.logger.Debug("doPatternGlob: couldn't get absolute path", "pattern", pattern, "pathname", pathname, "err", err)
 			continue
 		}
-		glog.V(2).Infof("doPatternGlob(%v): tailable path is %q", pattern, absPath)
+		t.logger.Debug("doPatternGlob: tailable path", "pattern", pattern, "absPath", absPath)
 		if err := t.TailPath(absPath); err != nil {
-			glog.Info(err)
+			t.logger.Info("TailPath failed", "err", err)
 		}
 	}
 	return nil

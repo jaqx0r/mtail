@@ -4,11 +4,11 @@
 package mtail_test
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/golang/glog"
 	"github.com/jaqx0r/mtail/internal/mtail"
 	"github.com/jaqx0r/mtail/internal/testutil"
 )
@@ -19,7 +19,7 @@ func TestRelativeLog(t *testing.T) {
 
 	cwd, err := os.Getwd()
 	testutil.FatalIfErr(t, err)
-	glog.Infof("cwd is %q", cwd)
+	slog.Info("cwd", "cwd", cwd)
 
 	testutil.FatalIfErr(t, os.Chdir(workdir))
 	defer func() {
