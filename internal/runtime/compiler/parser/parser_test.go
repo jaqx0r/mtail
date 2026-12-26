@@ -429,6 +429,11 @@ const B /bar/
 const C A + B
 C {
 }`},
+	{"const string literal", `
+const STRPTIME_FORMAT "Jan _2"
+/(.*)/ {
+  strptime($1, STRPTIME_FORMAT)
+}`},
 
 	{"match expression 1", `
 $foo =~ /bar/ {

@@ -165,6 +165,54 @@ const ID /bar/
 		},
 	},
 	{
+		"unused string const",
+		`const FMT "Jan _2"
+/asdf/ {
+}
+`,
+		[]string{
+			"unused string const:1:7-9: Declaration of named string constant `FMT' here is never used.",
+		},
+	},
+	{
+		"redefine string const",
+		`const FMT "Jan _2"
+const FMT "2006-01-02"
+`,
+		[]string{
+			"redefine string const:2:7-9: Redefinition of constant `FMT' previously defined at redefine string const:1:7-9",
+			"redefine string const:1:7-9: Declaration of named string constant `FMT' here is never used.",
+			"redefine string const:2:7-9: Redeclaration of named string constant `FMT' previously declared at redefine string const:1:7-9",
+		},
+	},
+	{
+		"bad strptime format via string const",
+		`const FMT "2017-10-16 06:50:25"
+strptime("2017-10-16 06:50:25", FMT)
+`,
+		[]string{
+			"bad strptime format via string const:2:33-35: invalid time format string \"2017-10-16 06:50:25\"", "\tRefer to the documentation at https://golang.org/pkg/time/#pkg-constants for advice.",
+		},
+	},
+	{
+		"index on string const",
+		`const FMT "Jan _2"
+FMT[0]
+`,
+		[]string{
+			"index on string const:2:1-5: Index taken on unindexable expression",
+		},
+	},
+	{
+		"assign to string const",
+		`const FMT "Jan _2"
+FMT = "other"
+`,
+		[]string{
+			"assign to string const:2:1-3: Can't assign to expression on left; expecting a variable here.",
+		},
+	},
+	{
 		"invalid del index count",
 		`gauge t by x, y
 /.*/ {
@@ -814,6 +862,28 @@ counter internal
   ipmatch($ip, "10.0.0.0/8, 192.168.1.15, 2001:db8::/32") {
     internal++
   }
+}
+`},
+	{"string const in strptime", `
+const STRPTIME_FORMAT "Jan _2"
+/(.*)/ {
+  strptime($1, STRPTIME_FORMAT)
+}
+`},
+	{"string const in ipmatch", `
+const ALLOWED_IPS "10.0.0.0/8, 192.168.1.15"
+counter internal
+/client=(?P<ip>\S+)/ {
+  ipmatch($ip, ALLOWED_IPS) {
+    internal++
+  }
+}
+`},
+	{"string const assigned to text metric", `
+const GREETING "hello"
+text msg
+/(.*)/ {
+  msg = GREETING
 }
 `},
 	{"ipmatch with dotted quad capture", `

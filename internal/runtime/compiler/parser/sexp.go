@@ -74,6 +74,11 @@ func (s *Sexp) VisitBefore(n ast.Node) (ast.Visitor, ast.Node) {
 		ast.Walk(s, v.ID)
 		s.emit(" ")
 
+	case *ast.StringConst:
+		s.emit("const ")
+		ast.Walk(s, v.ID)
+		s.emit(" \"" + v.Text + "\"")
+
 	case *ast.PatternLit:
 		s.emit(fmt.Sprintf("%q", v.Pattern))
 
@@ -250,7 +255,7 @@ func (s *Sexp) emitScope(scope *symbol.Scope) {
 		if len(scope.Symbols) > 0 {
 			s.indent()
 			for name, syms := range scope.Symbols {
-				for _, sym  := range syms {
+				for _, sym := range syms {
 					s.emit(fmt.Sprintf("%q: %v %q %v", name, sym.Kind, sym.Name, sym.Used))
 					s.newline()
 				}

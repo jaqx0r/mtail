@@ -137,6 +137,10 @@ stmt
   {
     $$ = &ast.PatternFragment{ID: $2, Expr: $4}
   }
+  | CONST id_expr opt_nl STRING
+  {
+    $$ = &ast.StringConst{ID: $2, Text: $4}
+  }
   | STOP
   {
     $$ = &ast.StopStmt{tokenpos(mtaillex)}

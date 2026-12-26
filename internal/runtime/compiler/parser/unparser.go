@@ -99,6 +99,11 @@ func (u *Unparser) VisitBefore(n ast.Node) (ast.Visitor, ast.Node) {
 		u.emit(" ")
 		ast.Walk(u, v.Expr)
 
+	case *ast.StringConst:
+		u.emit("const ")
+		ast.Walk(u, v.ID)
+		u.emit(" \"" + v.Text + "\"")
+
 	case *ast.PatternLit:
 		u.emit("/" + strings.ReplaceAll(v.Pattern, "/", "\\/") + "/")
 

@@ -220,6 +220,10 @@ func (c *codegen) VisitBefore(node ast.Node) (ast.Visitor, ast.Node) {
 		// Skip, const pattern fragments are concatenated into PatternExpr storage, not executable.
 		return nil, n
 
+	case *ast.StringConst:
+		// Skip, string constants are folded into StringLit nodes by the checker.
+		return nil, n
+
 	case *ast.StringLit:
 		c.obj.Strings = append(c.obj.Strings, n.Text)
 		c.emit(n, code.Str, len(c.obj.Strings)-1)
