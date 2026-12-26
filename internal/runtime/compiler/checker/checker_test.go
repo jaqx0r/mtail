@@ -221,7 +221,7 @@ FMT[0]
 FMT = "other"
 `,
 		[]string{
-			"assign to string const:2:1-3: Can't assign to expression on left; expecting a variable here.",
+			"assign to string const:2:1-3: Can't assign to expression; expecting a variable here.",
 		},
 	},
 	{
@@ -376,7 +376,7 @@ l++
 		`gauge l
 l++=l
 `,
-		[]string{"assign to rvalue:2:1-3: Can't assign to expression on left; expecting a variable here."},
+		[]string{"assign to rvalue:2:1-3: Can't assign to expression; expecting a variable here."},
 	},
 
 	{
@@ -391,6 +391,13 @@ l++=l
 		`strptime("", "")--
 `,
 		[]string{"dec non var:1:1-16: Can't assign to expression; expecting a variable here."},
+	},
+
+	{
+		"assign mismatch type to non var",
+		`strptime("", "") = 1
+`,
+		[]string{"assign mismatch type to non var:1:1-16: Can't assign to expression; expecting a variable here."},
 	},
 
 	{
