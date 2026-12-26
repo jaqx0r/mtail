@@ -779,11 +779,11 @@ decoration_stmt
 delete_stmt
   : mark_pos DEL postfix_expr AFTER DURATIONLITERAL
   {
-    $$ = &ast.DelStmt{P: positionFromMark(mtaillex), N: $3, Expiry: $5}
+    $$ = &ast.DelStmt{P: markedpos(mtaillex), N: $3, Expiry: $5}
   }
   | mark_pos DEL postfix_expr
   {
-    $$ = &ast.DelStmt{P: positionFromMark(mtaillex), N: $3}
+    $$ = &ast.DelStmt{P: markedpos(mtaillex), N: $3}
   }
 
 /* Identifier or String parses where an ID or a string can be expected. */

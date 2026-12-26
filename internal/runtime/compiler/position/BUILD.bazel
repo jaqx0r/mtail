@@ -1,8 +1,15 @@
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "position",
     srcs = ["position.go"],
     importpath = "github.com/jaqx0r/mtail/internal/runtime/compiler/position",
     visibility = ["//:__subpackages__"],
+)
+
+go_test(
+    name = "position_test",
+    srcs = ["position_test.go"],
+    embed = [":position"],
+    deps = ["@com_github_google_go_cmp//cmp"],
 )

@@ -1609,13 +1609,13 @@ mtaildefault:
 		mtailDollar = mtailS[mtailpt-5 : mtailpt+1]
 //line internal/runtime/compiler/parser/parser.y:781
 		{
-			mtailVAL.n = &ast.DelStmt{P: positionFromMark(mtaillex), N: mtailDollar[3].n, Expiry: mtailDollar[5].duration}
+			mtailVAL.n = &ast.DelStmt{P: markedpos(mtaillex), N: mtailDollar[3].n, Expiry: mtailDollar[5].duration}
 		}
 	case 139:
 		mtailDollar = mtailS[mtailpt-3 : mtailpt+1]
 //line internal/runtime/compiler/parser/parser.y:785
 		{
-			mtailVAL.n = &ast.DelStmt{P: positionFromMark(mtaillex), N: mtailDollar[3].n}
+			mtailVAL.n = &ast.DelStmt{P: markedpos(mtaillex), N: mtailDollar[3].n}
 		}
 	case 140:
 		mtailDollar = mtailS[mtailpt-1 : mtailpt+1]
