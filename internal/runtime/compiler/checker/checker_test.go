@@ -204,6 +204,18 @@ FMT[0]
 		},
 	},
 	{
+		"chained match duplicate named capref",
+		`const P /(?P<a>\d+)/
+/(?P<a>\w+)/ && P {
+    $a
+}
+`,
+		[]string{
+			"chained match duplicate named capref:2:17: Redeclaration of capture group `a' previously declared at chained match duplicate named capref:2:1-12",
+			"chained match duplicate named capref:2:17: Redeclaration of capture group reference `a' previously declared at chained match duplicate named capref:2:1-12",
+		},
+	},
+	{
 		"assign to string const",
 		`const FMT "Jan _2"
 FMT = "other"
@@ -826,6 +838,27 @@ value = subst(/\d+/, "d", value)
 const X /x/
 // || X {
     $0
+}
+`},
+	{"chained match getfilename and regex", `
+const PAT /pattern/
+getfilename() =~ /name/ && PAT {
+    $0
+}
+`},
+	{"chained match distinct named caprefs", `
+const PAT /(?P<b>\d+)/
+/(?P<a>\w+)/ && PAT {
+    $a
+    $b
+    $0
+}
+`},
+	{"chained match capref type update", `
+counter c by s
+const PAT /([a-z]+)/
+/(\d+)/ && PAT {
+    c[$1]++
 }
 `},
 	{"begin with nested blocks", `

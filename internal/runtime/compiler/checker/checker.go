@@ -1032,22 +1032,20 @@ func (c *checker) checkRegex(pattern string, n ast.Node) {
 			sym.Binding = n
 			sym.Addr = i
 			if alt := c.scope.Insert(sym); alt != nil {
-				// If this is a numbered capref, we allow chained match
-				// expressions to each define the same implicit capture
-				// groups.  The last pattern's binding is used at runtime
-				// ("last match wins").
-				if capref == "" {
-					alt.Binding = n
-					slog.Info("Update of capref binding in chained match expression", "name", sym.Name)
-				} else {
-					c.errors.Add(n.Pos(), fmt.Sprintf("Redeclaration of capture group `%s' previously declared at %s", sym.Name, alt.Pos))
-				}
-				// No return, let this loop collect all errors
+				// Allow chained match expressions to each define the same
+				// implicit numbered capture groups.  The last pattern's binding
+				// and type are used at runtime ("last match wins").
+				alt.Binding = n
+				alt.Type = sym.Type
+				slog.Info("Update of capref binding in chained match expression", "name", sym.Name)
 			}
 			if capref != "" {
-				sym.Name = capref
-				if alt := c.scope.InsertAlias(sym, capref); alt != nil {
-					c.errors.Add(n.Pos(), fmt.Sprintf("Redeclaration of capture group `%s' previously declared at %s", sym.Name, alt.Pos))
+				aliasSym := symbol.NewSymbol(capref, symbol.CaprefSymbol, n.Pos())
+				aliasSym.Type = sym.Type
+				aliasSym.Binding = n
+				aliasSym.Addr = i
+				if alt := c.scope.Insert(aliasSym); alt != nil {
+					c.errors.Add(n.Pos(), fmt.Sprintf("Redeclaration of capture group `%s' previously declared at %s", aliasSym.Name, alt.Pos))
 					// No return, let this loop collect all errors
 				}
 			}
