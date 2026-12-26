@@ -32,8 +32,7 @@ func TestRelativeLog(t *testing.T) {
 	testutil.FatalIfErr(t, err)
 	defer logFile.Close()
 	pathnames := []string{"log"}
-	m, stopM := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(pathnames...))
-	defer stopM()
+	m := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(pathnames...))
 
 	m.AwakenPatternPollers(1, 1)
 	m.AwakenLogStreams(1, 1) // Force read to EOF

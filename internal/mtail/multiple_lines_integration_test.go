@@ -29,8 +29,7 @@ func TestMultipleLinesInOneWrite(t *testing.T) {
 	f := testutil.TestOpenFile(t, logFile)
 	defer f.Close()
 
-	m, stopM := mtail.TestStartServer(t, 1, 1, mtail.ProgramPath(progDir), mtail.LogPathPatterns(logDir+"/log"))
-	defer stopM()
+	m := mtail.TestStartServer(t, 1, 1, mtail.ProgramPath(progDir), mtail.LogPathPatterns(logDir+"/log"))
 
 	m.AwakenPatternPollers(1, 1)
 	m.AwakenLogStreams(1, 1) // Force read to EOF

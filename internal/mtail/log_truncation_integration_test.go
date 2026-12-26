@@ -22,8 +22,7 @@ func TestLogTruncation(t *testing.T) {
 	testutil.FatalIfErr(t, os.Mkdir(logDir, 0o700))
 	testutil.FatalIfErr(t, os.Mkdir(progDir, 0o700))
 
-	m, stopM := mtail.TestStartServer(t, 1, 1, mtail.ProgramPath(progDir), mtail.LogPathPatterns(logDir+"/log"))
-	defer stopM()
+	m := mtail.TestStartServer(t, 1, 1, mtail.ProgramPath(progDir), mtail.LogPathPatterns(logDir+"/log"))
 
 	logCountCheck := m.ExpectTelemetryDeltaWithDeadline("log_count", 1)
 	linesCountCheck := m.ExpectTelemetryDeltaWithDeadline("lines_total", 2)

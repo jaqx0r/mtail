@@ -29,8 +29,7 @@ func TestLogRotationBySoftLinkChange(t *testing.T) {
 
 			logFilepath := filepath.Join(workdir, "log")
 
-			m, stopM := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(logFilepath))
-			defer stopM()
+			m := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(logFilepath))
 
 			logCountCheck := m.ExpectTelemetryDeltaWithDeadline("log_count", 1)
 			logOpensTotalCheck := m.ExpectMapTelemetryDeltaWithDeadline("log_opens_total", logFilepath, 2)
