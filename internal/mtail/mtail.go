@@ -33,6 +33,8 @@ type Server struct {
 
 	wg sync.WaitGroup // wait for main processes to shutdown
 
+	ready chan struct{} // closed once all components are initialized in Run
+
 	store *metrics.Store // Metrics storage
 
 	tOpts []tailer.Option    // options for constructing `t`
@@ -181,17 +183,13 @@ func (m *Server) initHTTPServer() error {
 	return nil
 }
 
-// New creates a Server from the supplied Options.  The Server is started by
-// the time New returns, it watches the LogPatterns for files, starts tailing
-// their changes and sends any new lines found to the virtual machines loaded
-// from ProgramPath. If OneShot mode is enabled, it will exit after reading
-// each log file from start to finish.
-// TODO(jaq): this doesn't need to be a constructor anymore, it could start and
-// block until quit, once TestServer.PollWatched is addressed.
+// New creates a Server from the supplied Options. Call Run to start the
+// Server and block until shutdown.
 func New(ctx context.Context, store *metrics.Store, options ...Option) (*Server, error) {
 	m := &Server{
 		store: store,
 		lines: make(chan *logline.LogLine),
+		ready: make(chan struct{}),
 		// Using a non-pedantic registry means we can be looser with metrics that
 		// are not fully specified at startup.
 		reg: prometheus.NewRegistry(),
@@ -200,20 +198,6 @@ func New(ctx context.Context, store *metrics.Store, options ...Option) (*Server,
 	m.rOpts = append(m.rOpts, runtime.PrometheusRegisterer(m.reg))
 
 	if err := m.SetOption(options...); err != nil {
-		return nil, err
-	}
-	if err := m.initExporter(); err != nil {
-		return nil, err
-	}
-	//nolint:contextcheck // TODO
-	if err := m.initRuntime(); err != nil {
-		return nil, err
-	}
-	if err := m.initTailer(); err != nil {
-		return nil, err
-	}
-	//nolint:contextcheck // TODO
-	if err := m.initHTTPServer(); err != nil {
 		return nil, err
 	}
 	return m, nil
@@ -229,11 +213,25 @@ func (m *Server) SetOption(options ...Option) error {
 	return nil
 }
 
-// Run awaits mtail's shutdown.
-// TODO(jaq): remove this once the test server is able to trigger polls on the components.
+// Run starts mtail's components and awaits shutdown.
 func (m *Server) Run() error {
+	defer m.cancel()
+	if err := m.initExporter(); err != nil {
+		return err
+	}
+	//nolint:contextcheck // TODO
+	if err := m.initRuntime(); err != nil {
+		return err
+	}
+	if err := m.initTailer(); err != nil {
+		return err
+	}
+	//nolint:contextcheck // TODO
+	if err := m.initHTTPServer(); err != nil {
+		return err
+	}
+	close(m.ready)
 	m.wg.Wait()
-	m.cancel()
 	if m.compileOnly {
 		glog.Info("compile-only is set, exiting")
 		return nil

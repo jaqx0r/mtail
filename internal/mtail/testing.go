@@ -102,6 +102,14 @@ func (ts *TestServer) Start() func() {
 		err := ts.Run()
 		errc <- err
 	}()
+	select {
+	case err := <-errc:
+		testutil.FatalIfErr(ts.tb, err)
+		return func() {
+			ts.cancel()
+		}
+	case <-ts.ready:
+	}
 
 	return func() {
 		ts.cancel()
