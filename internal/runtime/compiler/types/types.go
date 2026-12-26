@@ -447,7 +447,7 @@ func Unify(a, b Type) Type {
 				if len(aT.Args) != len(bT.Args) {
 					return &TypeError{ErrTypeMismatch, aT, bT}
 				}
-				var rType *Operator
+				name := aT.Name
 				if aT.Name != bT.Name {
 					t := LeastUpperBound(a, b)
 					slog.Debug("Got LUB", "type", fmt.Sprintf("%#v", t))
@@ -455,16 +455,15 @@ func Unify(a, b Type) Type {
 					if AsTypeError(t, &e) {
 						return e
 					}
-					var ok bool
-					if rType, ok = t.(*Operator); !ok {
+					lub, ok := t.(*Operator)
+					if !ok {
 						return &TypeError{ErrRecursiveUnification, aT, bT}
 					}
-				} else {
-					rType = &Operator{aT.Name, []Type{}}
+					name = lub.Name
 				}
 				// LeastUpperBound can return a shared package-level type such as Float;
 				// build a new Operator instead of writing Args into it.
-				rType = &Operator{rType.Name, make([]Type, len(aT.Args))}
+				rType := &Operator{name, make([]Type, len(aT.Args))}
 				for i, argA := range aT.Args {
 					t := Unify(argA, bT.Args[i])
 					var e *TypeError
