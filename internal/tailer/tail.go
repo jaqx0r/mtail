@@ -237,6 +237,10 @@ func (t *Tailer) AddPattern(pattern string) error {
 		return err
 	}
 	t.logger.Debug("AddPattern: is a file-like pattern", "path", path)
+	if filepath.Base(path) == "*" {
+		// A trailing wildcard cannot tell log rotation (log -> log.1) from a new file being created.
+		t.logger.Warn("AddPattern: glob pattern ends with a wildcard; rotated logs may be read as new files", "pattern", pattern)
+	}
 	t.globPatternsMu.Lock()
 	t.globPatterns[path] = struct{}{}
 	t.globPatternsMu.Unlock()
