@@ -38,8 +38,7 @@ func TestReadFromFifo(t *testing.T) {
 		testutil.FatalIfErr(t, f.Close())
 	}()
 
-	m, stopM := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(logDir+"/*"), mtail.ProgramPath(progDir))
-	defer stopM()
+	m := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(logDir+"/*"), mtail.ProgramPath(progDir))
 
 	lineCountCheck := m.ExpectTelemetryDeltaWithDeadline("lines_total", 3)
 
@@ -65,8 +64,7 @@ func TestReadFromSocket(t *testing.T) {
 
 			logFile := filepath.Join(logDir, "sock")
 
-			m, stopM := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(scheme+"://"+logDir+"/sock"), mtail.ProgramPath(progDir))
-			defer stopM()
+			m := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(scheme+"://"+logDir+"/sock"), mtail.ProgramPath(progDir))
 
 			lineCountCheck := m.ExpectTelemetryDeltaWithDeadline("lines_total", 3)
 

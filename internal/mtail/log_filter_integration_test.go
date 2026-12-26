@@ -44,8 +44,7 @@ func TestIncludeLog(t *testing.T) {
 		t.Fatalf("File content mismatch: expected %q, got %q", updatedContent, string(writtenContent))
 	}
 
-	m, stopM := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(logFile), mtail.ProgramPath(progFile))
-	defer stopM()
+	m := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(logFile), mtail.ProgramPath(progFile))
 
 	lineCountCheck := m.ExpectMapTelemetryDeltaWithDeadline("log_lines_total", logFile, 3)
 	progLineCountCheck := m.ExpectMapTelemetryDeltaWithDeadline("prog_lines_total", "test.mtail", 3)
@@ -85,8 +84,7 @@ func TestExcludeLog(t *testing.T) {
 
 	logFile := filepath.Join(logDir, "log")
 
-	m, stopM := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(logFile), mtail.ProgramPath(mtail.ProgramPath("../../examples/log_filter_ignore.mtail")))
-	defer stopM()
+	m := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(logFile), mtail.ProgramPath(mtail.ProgramPath("../../examples/log_filter_ignore.mtail")))
 
 	lineCountCheck := m.ExpectMapTelemetryDeltaWithDeadline("log_lines_total", logFile, 3)
 	progLineCountCheck := m.ExpectMapTelemetryDeltaWithDeadline("prog_lines_total", "log_filter_ignore.mtail", 0) // not read

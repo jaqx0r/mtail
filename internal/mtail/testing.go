@@ -81,17 +81,18 @@ func TestMakeServer(tb testing.TB, patternWakers int, streamWakers int, options 
 	return ts
 }
 
-// TestStartServer creates a new TestServer and starts it running.  It returns
-// the server, and a stop function.  `patternWakers` indicates the number of
+// TestStartServer creates a new TestServer and starts it running, registering
+// its shutdown with tb.Cleanup.  `patternWakers` indicates the number of
 // expected pattern wakers to wait for at this moment; usually 1 because the
-// test server is started with a `LogPathPattern`.  `streamWakers` indiecates
+// test server is started with a `LogPathPattern`.  `streamWakers` indicates
 // the number of expected stream wakers to wait for at this moment.  The value
-// of this parameter shuld be the number of log files created in test
+// of this parameter should be the number of log files created in test
 // (e.g. with `testutil.TestOpenFile`) before invoking this function.
-func TestStartServer(tb testing.TB, patternWakers int, streamWakers int, options ...Option) (*TestServer, func()) {
+func TestStartServer(tb testing.TB, patternWakers int, streamWakers int, options ...Option) *TestServer {
 	tb.Helper()
 	ts := TestMakeServer(tb, patternWakers, streamWakers, options...)
-	return ts, ts.Start()
+	ts.tb.Cleanup(ts.Start())
+	return ts
 }
 
 // Start starts the TestServer and returns a stop function.

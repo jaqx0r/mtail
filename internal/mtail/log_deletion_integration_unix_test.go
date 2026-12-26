@@ -25,8 +25,7 @@ func TestLogDeletion(t *testing.T) {
 	logFile := testutil.TestOpenFile(t, logFilepath)
 	defer logFile.Close()
 
-	m, stopM := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(logFilepath))
-	defer stopM()
+	m := mtail.TestStartServer(t, 1, 1, mtail.LogPathPatterns(logFilepath))
 
 	logCloseCheck := m.ExpectMapTelemetryDeltaWithDeadline("log_closes_total", logFilepath, 1)
 	logCountCheck := m.ExpectTelemetryDeltaWithDeadline("log_count", -1)

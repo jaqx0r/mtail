@@ -44,8 +44,7 @@ func TestGlobBeforeStart(t *testing.T) {
 		testutil.WriteString(t, log, "\n")
 		log.Close()
 	}
-	m, stopM := mtail.TestStartServer(t, 0, 0, mtail.LogPathPatterns(filepath.Join(workdir, "log*")))
-	defer stopM()
+	m := mtail.TestStartServer(t, 0, 0, mtail.LogPathPatterns(filepath.Join(workdir, "log*")))
 
 	if r := m.GetTelemetry("log_count"); r.Value() != count {
 		t.Errorf("Expecting log count of %d, received %d", count, r.Value())
@@ -74,8 +73,7 @@ func TestGlobAfterStart(t *testing.T) {
 			false,
 		},
 	}
-	m, stopM := mtail.TestStartServer(t, 1, 0, mtail.LogPathPatterns(filepath.Join(workdir, "log*")))
-	defer stopM()
+	m := mtail.TestStartServer(t, 1, 0, mtail.LogPathPatterns(filepath.Join(workdir, "log*")))
 
 	m.AwakenPatternPollers(1, 1)
 
@@ -140,8 +138,7 @@ func TestGlobIgnoreFolder(t *testing.T) {
 		testutil.WriteString(t, log, "\n")
 	}
 
-	m, stopM := mtail.TestStartServer(t, 0, 0, mtail.LogPathPatterns(filepath.Join(workdir, "log*")), mtail.IgnoreRegexPattern("\\.gz"))
-	defer stopM()
+	m := mtail.TestStartServer(t, 0, 0, mtail.LogPathPatterns(filepath.Join(workdir, "log*")), mtail.IgnoreRegexPattern("\\.gz"))
 
 	if r := m.GetTelemetry("log_count"); r.Value() != count {
 		t.Errorf("Expecting log count of %d, received %v", count, r.Value())
@@ -181,8 +178,7 @@ func TestFilenameRegexIgnore(t *testing.T) {
 		testutil.WriteString(t, log, "\n")
 	}
 
-	m, stopM := mtail.TestStartServer(t, 0, 0, mtail.LogPathPatterns(filepath.Join(workdir, "log*")), mtail.IgnoreRegexPattern("\\.gz"))
-	defer stopM()
+	m := mtail.TestStartServer(t, 0, 0, mtail.LogPathPatterns(filepath.Join(workdir, "log*")), mtail.IgnoreRegexPattern("\\.gz"))
 
 	if r := m.GetTelemetry("log_count"); r.Value() != count {
 		t.Errorf("Log count not matching, expected: %d received: %v", count, r.Value())
@@ -203,8 +199,7 @@ func TestGlobRelativeAfterStart(t *testing.T) {
 	// Move to logdir to make relative paths
 	testutil.Chdir(t, logDir)
 
-	m, stopM := mtail.TestStartServer(t, 1, 0, mtail.ProgramPath(progDir), mtail.LogPathPatterns("log.*"))
-	defer stopM()
+	m := mtail.TestStartServer(t, 1, 0, mtail.ProgramPath(progDir), mtail.LogPathPatterns("log.*"))
 
 	{
 		logCountCheck := m.ExpectTelemetryDeltaWithDeadline("log_count", 1)
