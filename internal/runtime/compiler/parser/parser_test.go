@@ -5,6 +5,7 @@ package parser
 
 import (
 	"flag"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -657,6 +658,12 @@ var parserInvalidPrograms = []parserInvalidProgram{
 		"dimensioned limit per dimension",
 		"counter foo by a limit 10, b",
 		[]string{"dimensioned limit per dimension:1:26: syntax error: unexpected COMMA"},
+	},
+
+	{
+		"program exceeds maximum token count",
+		strings.Repeat("~", defaultMaxTokens+1) + "0",
+		[]string{fmt.Sprintf("program exceeds maximum token count:1:%d: program exceeded maximum token count of %d", defaultMaxTokens+1, defaultMaxTokens)},
 	},
 }
 
