@@ -43,14 +43,22 @@ func Parse(name string, input io.Reader) (ast.Node, error) {
 // EOF is a marker for end of file.  It has the same value as the goyacc internal Kind `$end`.
 const EOF = 0
 
+// defaultMaxTokens limits the number of tokens accepted during parsing.
+// Because every AST node is backed by at least one token, this bounds AST size
+// and rejects pathological right-recursive inputs (e.g. long chains of `~`)
+// before the parser builds a huge shift stack or AST.
+const defaultMaxTokens = 10000
+
 // parser defines the data structure for parsing an mtail program.
 type parser struct {
-	name   string
-	root   ast.Node
-	errors errors.ErrorList
-	l      *Lexer
-	t      Token             // Most recently lexed token.
-	pos    position.Position // Optionally contains the position of the start of a production
+	name     string
+	root     ast.Node
+	errors   errors.ErrorList
+	l        *Lexer
+	t        Token             // Most recently lexed token.
+	pos      position.Position // Optionally contains the position of the start of a production
+	tokens   int               // Number of tokens lexed so far.
+	tooLarge bool              // Set once defaultMaxTokens is exceeded.
 }
 
 func newParser(name string, input io.Reader) *parser {
@@ -62,13 +70,27 @@ func (p *parser) ErrorP(s string, pos *position.Position) {
 }
 
 func (p *parser) Error(s string) {
+	if p.tooLarge {
+		return
+	}
 	p.errors.Add(&p.t.Pos, s)
 }
 
 // Lex reads the next token from the Lexer, turning it into a form useful for the goyacc generated parser.
 // The variable lval is modified to carry token information, and the token type is returned.
 func (p *parser) Lex(lval *mtailSymType) int {
+	if p.tooLarge {
+		return EOF
+	}
 	p.t = p.l.NextToken()
+	if p.t.Kind != EOF {
+		p.tokens++
+		if p.tokens > defaultMaxTokens {
+			p.Error(fmt.Sprintf("program exceeded maximum token count of %d", defaultMaxTokens))
+			p.tooLarge = true
+			return EOF
+		}
+	}
 	switch p.t.Kind {
 	case INVALID:
 		p.Error(p.t.Spelling)

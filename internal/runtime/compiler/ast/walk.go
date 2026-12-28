@@ -4,6 +4,7 @@
 package ast
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 )
@@ -27,7 +28,9 @@ func walknodelist(v Visitor, list []Node) []Node {
 
 // Walk traverses (walks) an AST node with the provided Visitor v.
 func Walk(v Visitor, node Node) Node {
-	slog.Debug("About to VisitBefore node", "pos", node.Pos())
+	if slog.Default().Enabled(context.Background(), slog.LevelDebug) {
+		slog.Debug("About to VisitBefore node", "pos", node.Pos())
+	}
 	// Returning nil from VisitBefore signals to Walk that the Visitor has
 	// handled the children of this node.  VisitAfter will not be called.
 	if v, node = v.VisitBefore(node); v == nil {
@@ -90,7 +93,9 @@ func Walk(v Visitor, node Node) Node {
 		panic(fmt.Sprintf("Walk: unexpected node type %T: %v", n, n))
 	}
 
-	slog.Debug("About to VisitAfter node", "pos", node.Pos())
+	if slog.Default().Enabled(context.Background(), slog.LevelDebug) {
+		slog.Debug("About to VisitAfter node", "pos", node.Pos())
+	}
 	node = v.VisitAfter(node)
 	return node
 }
