@@ -88,7 +88,7 @@ func (o *optimiser) VisitAfter(node ast.Node) ast.Node {
 						n.SetType(types.Error)
 						return n
 					}
-					rhs.F = math.Mod(float64(lhs.I), rhs.F)
+					r.F = math.Mod(float64(lhs.I), rhs.F)
 				case parser.POW:
 					r.F = math.Pow(float64(lhs.I), rhs.F)
 				default:
@@ -96,7 +96,7 @@ func (o *optimiser) VisitAfter(node ast.Node) ast.Node {
 				}
 				return r
 			default:
-				return node
+				return foldIdentity(n)
 			}
 		case *ast.FloatLit:
 			switch rhs := n.RHS.(type) {
@@ -159,12 +159,76 @@ func (o *optimiser) VisitAfter(node ast.Node) ast.Node {
 				}
 				return r
 			default:
-				return node
+				return foldIdentity(n)
 			}
 		default:
-			return node
+			return foldIdentity(n)
 		}
 	default:
 		return node
 	}
+}
+
+func foldIdentity(n *ast.BinaryExpr) ast.Node {
+	switch n.Op {
+	case parser.PLUS:
+		if (isZero(n.RHS) || isEmptyString(n.RHS)) && sameResultType(n, n.LHS) {
+			return n.LHS
+		}
+		if (isZero(n.LHS) || isEmptyString(n.LHS)) && sameResultType(n, n.RHS) {
+			return n.RHS
+		}
+	case parser.MINUS:
+		if isZero(n.RHS) && sameResultType(n, n.LHS) {
+			return n.LHS
+		}
+	case parser.MUL:
+		if isOne(n.RHS) && sameResultType(n, n.LHS) {
+			return n.LHS
+		}
+		if isOne(n.LHS) && sameResultType(n, n.RHS) {
+			return n.RHS
+		}
+	case parser.DIV:
+		if isOne(n.RHS) && sameResultType(n, n.LHS) {
+			return n.LHS
+		}
+	case parser.POW:
+		if isOne(n.RHS) && sameResultType(n, n.LHS) {
+			return n.LHS
+		}
+	}
+	return n
+}
+
+func isZero(n ast.Node) bool {
+	switch v := n.(type) {
+	case *ast.IntLit:
+		return v.I == 0
+	case *ast.FloatLit:
+		return v.F == 0
+	}
+	return false
+}
+
+func isOne(n ast.Node) bool {
+	switch v := n.(type) {
+	case *ast.IntLit:
+		return v.I == 1
+	case *ast.FloatLit:
+		return v.F == 1
+	}
+	return false
+}
+
+func isEmptyString(n ast.Node) bool {
+	v, ok := n.(*ast.StringLit)
+	return ok && v.Text == ""
+}
+
+func sameResultType(n *ast.BinaryExpr, keep ast.Node) bool {
+	if n.Type() == nil || keep.Type() == nil {
+		return false
+	}
+	return types.Equals(n.Type(), keep.Type())
 }
