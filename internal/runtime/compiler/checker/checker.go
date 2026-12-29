@@ -562,6 +562,12 @@ func (c *checker) VisitAfter(node ast.Node) ast.Node {
 				return n
 			}
 
+			if types.Equals(t, types.Bool) && (n.Op != parser.EQ && n.Op != parser.NE) {
+				c.errors.Add(n.Pos(), fmt.Sprintf("type mismatch: can't apply %s to Bool operands; only == and != are supported.", parser.Kind(n.Op)))
+				n.SetType(types.Error)
+				return n
+			}
+
 			rType = types.Bool
 			gotType := types.Function(lT, rT, rType)
 			wantType := types.Function(t, t, types.Bool)

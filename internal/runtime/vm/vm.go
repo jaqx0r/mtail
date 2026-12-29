@@ -7,6 +7,7 @@ package vm
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -259,33 +260,7 @@ func (t *thread) PopString() (string, error) {
 	return "", errors.Errorf("unexpected type for string %T %q", val, val)
 }
 
-func compareInt(a, b int64, opnd int) (bool, error) {
-	switch opnd {
-	case -1:
-		return a < b, nil
-	case 0:
-		return a == b, nil
-	case 1:
-		return a > b, nil
-	default:
-		return false, errors.Errorf("unexpected operator type %d", opnd)
-	}
-}
-
-func compareFloat(a, b float64, opnd int) (bool, error) {
-	switch opnd {
-	case -1:
-		return a < b, nil
-	case 0:
-		return a == b, nil
-	case 1:
-		return a > b, nil
-	default:
-		return false, errors.Errorf("unexpected operator type %d", opnd)
-	}
-}
-
-func compareString(a, b string, opnd int) (bool, error) {
+func compareOrdered[T cmp.Ordered](a, b T, opnd int) (bool, error) {
 	switch opnd {
 	case -1:
 		return a < b, nil
@@ -299,16 +274,10 @@ func compareString(a, b string, opnd int) (bool, error) {
 }
 
 func compareBool(a, b bool, opnd int) (bool, error) {
-	switch opnd {
-	case -1:
-		return !a && b, nil
-	case 0:
-		return a == b, nil
-	case 1:
-		return a && !b, nil
-	default:
-		return false, errors.Errorf("unexpected operator type %d", opnd)
+	if opnd != 0 {
+		return false, errors.Errorf("unexpected operator type %d for bool comparison", opnd)
 	}
+	return a == b, nil
 }
 
 func compare(a, b interface{}, opnd int) (bool, error) {
@@ -342,11 +311,11 @@ func compare(a, b interface{}, opnd int) (bool, error) {
 
 	if lxIsFloat {
 		if rxIsFloat {
-			return compareFloat(lxF, rxF, opnd)
+			return compareOrdered(lxF, rxF, opnd)
 		}
 
 		if rxIsInt {
-			return compareFloat(lxF, float64(rxI), opnd)
+			return compareOrdered(lxF, float64(rxI), opnd)
 		}
 
 		if rxIsStr {
@@ -355,7 +324,7 @@ func compare(a, b interface{}, opnd int) (bool, error) {
 				return false, errors.Errorf("cannot compare %T %q with %T %q", a, a, b, b)
 			}
 
-			return compareFloat(lxF, rx, opnd)
+			return compareOrdered(lxF, rx, opnd)
 		}
 
 		return false, errors.Errorf("cannot compare %T %q with %T %q", a, a, b, b)
@@ -363,11 +332,11 @@ func compare(a, b interface{}, opnd int) (bool, error) {
 
 	if lxIsInt {
 		if rxIsFloat {
-			return compareFloat(float64(lxI), rxF, opnd)
+			return compareOrdered(float64(lxI), rxF, opnd)
 		}
 
 		if rxIsInt {
-			return compareInt(lxI, rxI, opnd)
+			return compareOrdered(lxI, rxI, opnd)
 		}
 
 		if rxIsStr {
@@ -376,7 +345,7 @@ func compare(a, b interface{}, opnd int) (bool, error) {
 				return false, errors.Errorf("cannot compare %T %q with %T %q", a, a, b, b)
 			}
 
-			return compareFloat(lxF, rx, opnd)
+			return compareOrdered(lxF, rx, opnd)
 		}
 
 		return false, errors.Errorf("cannot compare %T %q with %T %q", a, a, b, b)
@@ -392,7 +361,7 @@ func compare(a, b interface{}, opnd int) (bool, error) {
 		}
 
 		if rxIsStr {
-			return compareString(lxS, rxS, opnd)
+			return compareOrdered(lxS, rxS, opnd)
 		}
 	}
 
@@ -472,7 +441,7 @@ func (v *VM) execute(t *thread, i code.Instr) {
 			v.errorf("%+v", aerr)
 			return
 		}
-		match, err := compareInt(a, b, i.Operand.(int))
+		match, err := compareOrdered(a, b, i.Operand.(int))
 		if err != nil {
 			v.errorf("%+v", err)
 			return
@@ -489,7 +458,7 @@ func (v *VM) execute(t *thread, i code.Instr) {
 		if aerr != nil {
 			v.errorf("%+v", aerr)
 		}
-		match, err := compareFloat(a, b, i.Operand.(int))
+		match, err := compareOrdered(a, b, i.Operand.(int))
 		if err != nil {
 			v.errorf("%+v", err)
 			return
@@ -507,7 +476,7 @@ func (v *VM) execute(t *thread, i code.Instr) {
 			v.errorf("%+v", aerr)
 			return
 		}
-		match, err := compareString(a, b, i.Operand.(int))
+		match, err := compareOrdered(a, b, i.Operand.(int))
 		if err != nil {
 			v.errorf("%+v", err)
 			return
