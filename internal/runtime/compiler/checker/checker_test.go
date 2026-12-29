@@ -934,6 +934,20 @@ counter internal
   }
 }
 `},
+	{"const pattern in comparison", `
+text w
+const l / /
+w < 1 < l {
+}
+`},
+	{"two const patterns in comparison", `
+const a /foo/
+const b /bar/
+counter c
+a == b {
+  c++
+}
+`},
 }
 
 func TestCheckValidPrograms(t *testing.T) {

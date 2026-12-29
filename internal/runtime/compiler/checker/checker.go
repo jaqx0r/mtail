@@ -530,6 +530,20 @@ func (c *checker) VisitAfter(node ast.Node) ast.Node {
 			}
 
 		case parser.LT, parser.GT, parser.LE, parser.GE, parser.EQ, parser.NE:
+			// If the parser saw an IDTerm with type Pattern, then we know it's really a pattern constant and need to wrap it in an unary match in this context.
+			if v, ok := n.LHS.(*ast.PatternExpr); ok {
+				match := &ast.UnaryExpr{Expr: v, Op: parser.MATCH}
+				match.SetType(types.Bool)
+				n.LHS = match
+				lT = types.Bool
+			}
+			if v, ok := n.RHS.(*ast.PatternExpr); ok {
+				match := &ast.UnaryExpr{Expr: v, Op: parser.MATCH}
+				match.SetType(types.Bool)
+				n.RHS = match
+				rT = types.Bool
+			}
+
 			// comparable, logical: e2 OP e2
 			// O ⊢ e1 : Tl, O ⊢ e2 : Tr
 			// Tl <= Tr , Tr <= Tl
