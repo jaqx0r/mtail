@@ -16,6 +16,10 @@ import (
 
 var exportVarzTotal = telemetry.NewCounter("exporter_varz_total", "Total number of varz metric exports.")
 
+// varzLabelReplacer replaces the characters that structure a varz line
+// (comma, equals, and braces) in label keys and values.
+var varzLabelReplacer = strings.NewReplacer(",", "_", "=", "_", "{", "_", "}", "_")
+
 const varzFormat = "%s{%s} %s\n"
 
 // HandleVarz exports the metrics in Varz format via HTTP.
@@ -54,7 +58,7 @@ func (e *Exporter) HandleVarz(w http.ResponseWriter, r *http.Request) {
 // without this a crafted value could inject extra labels or, with an
 // embedded newline, a whole extra record into the varz output.
 func sanitizeVarzLabel(s string) string {
-	s = strings.NewReplacer(",", "_", "=", "_", "{", "_", "}", "_").Replace(s)
+	s = varzLabelReplacer.Replace(s)
 	return sanitizeLabel(s, "_")
 }
 
