@@ -15,6 +15,8 @@ import (
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/ast"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/opt"
 	"github.com/jaqx0r/mtail/internal/runtime/compiler/parser"
+	"github.com/jaqx0r/mtail/internal/runtime/compiler/symbol"
+	"github.com/jaqx0r/mtail/internal/runtime/compiler/types"
 	"github.com/jaqx0r/mtail/internal/testutil"
 )
 
@@ -60,6 +62,15 @@ var optimiserTests = []struct {
 		&ast.FloatLit{F: 1},
 	},
 	{
+		"int float mod",
+		&ast.BinaryExpr{
+			LHS: &ast.IntLit{I: 3},
+			RHS: &ast.FloatLit{F: 2},
+			Op:  parser.MOD,
+		},
+		&ast.FloatLit{F: 1},
+	},
+	{
 		"nested ops",
 		&ast.BinaryExpr{
 			LHS: &ast.BinaryExpr{
@@ -80,6 +91,63 @@ func TestOptimiser(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := opt.Optimise(tc.ast)
 			testutil.FatalIfErr(t, err)
+			testutil.ExpectNoDiff(t, tc.want, got)
+		})
+	}
+}
+
+func typedBinExpr(lhs, rhs ast.Node, op int, typ types.Type) *ast.BinaryExpr {
+	e := &ast.BinaryExpr{LHS: lhs, RHS: rhs, Op: op}
+	e.SetType(typ)
+	return e
+}
+
+func TestOptimiserIdentityFolding(t *testing.T) {
+	intVar := &ast.IDTerm{Name: "x", Symbol: &symbol.Symbol{Name: "x", Type: types.Int}}
+	floatVar := &ast.IDTerm{Name: "f", Symbol: &symbol.Symbol{Name: "f", Type: types.Float}}
+	strVar := &ast.IDTerm{Name: "s", Symbol: &symbol.Symbol{Name: "s", Type: types.String}}
+
+	untypedAdd := &ast.BinaryExpr{LHS: intVar, RHS: &ast.IntLit{I: 0}, Op: parser.PLUS}
+	mismatchType := typedBinExpr(intVar, &ast.FloatLit{F: 0}, parser.PLUS, types.Float)
+	zeroSub := typedBinExpr(&ast.IntLit{I: 0}, intVar, parser.MINUS, types.Int)
+	oneDiv := typedBinExpr(&ast.IntLit{I: 1}, intVar, parser.DIV, types.Int)
+	onePow := typedBinExpr(&ast.IntLit{I: 1}, intVar, parser.POW, types.Int)
+
+	tests := []struct {
+		name string
+		ast  ast.Node
+		want ast.Node
+	}{
+		{"int add zero rhs", typedBinExpr(intVar, &ast.IntLit{I: 0}, parser.PLUS, types.Int), intVar},
+		{"int add zero lhs", typedBinExpr(&ast.IntLit{I: 0}, intVar, parser.PLUS, types.Int), intVar},
+		{"int sub zero rhs", typedBinExpr(intVar, &ast.IntLit{I: 0}, parser.MINUS, types.Int), intVar},
+		{"int mul one rhs", typedBinExpr(intVar, &ast.IntLit{I: 1}, parser.MUL, types.Int), intVar},
+		{"int mul one lhs", typedBinExpr(&ast.IntLit{I: 1}, intVar, parser.MUL, types.Int), intVar},
+		{"int div one rhs", typedBinExpr(intVar, &ast.IntLit{I: 1}, parser.DIV, types.Int), intVar},
+		{"int pow one rhs", typedBinExpr(intVar, &ast.IntLit{I: 1}, parser.POW, types.Int), intVar},
+		{"float add zero rhs", typedBinExpr(floatVar, &ast.FloatLit{F: 0}, parser.PLUS, types.Float), floatVar},
+		{"float add zero lhs", typedBinExpr(&ast.FloatLit{F: 0}, floatVar, parser.PLUS, types.Float), floatVar},
+		{"float mul one rhs", typedBinExpr(floatVar, &ast.FloatLit{F: 1}, parser.MUL, types.Float), floatVar},
+		{"string concat empty rhs", typedBinExpr(strVar, &ast.StringLit{Text: ""}, parser.PLUS, types.String), strVar},
+		{"string concat empty lhs", typedBinExpr(&ast.StringLit{Text: ""}, strVar, parser.PLUS, types.String), strVar},
+		{"untyped not folded", untypedAdd, untypedAdd},
+		{"mismatched type not folded", mismatchType, mismatchType},
+		{"zero sub x not folded", zeroSub, zeroSub},
+		{"one div x not folded", oneDiv, oneDiv},
+		{"one pow x not folded", onePow, onePow},
+	}
+
+	for _, tc := range tests {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := opt.Optimise(tc.ast)
+			testutil.FatalIfErr(t, err)
+			if tc.want == tc.ast {
+				if got != tc.want {
+					t.Errorf("expected node to be returned unchanged")
+				}
+				return
+			}
 			testutil.ExpectNoDiff(t, tc.want, got)
 		})
 	}
