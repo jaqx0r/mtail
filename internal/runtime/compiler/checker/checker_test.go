@@ -552,6 +552,16 @@ ipmatch("10.0.0.1", l)
 `,
 		[]string{"bitwise shift with const pattern:2:1-6: Integer types expected for bitwise SHL, got Int and Pattern"},
 	},
+
+	{
+		"ordered comparison with bool operands",
+		`text w
+const l / /
+w < 1 < l {
+}
+`,
+		[]string{"ordered comparison with bool operands:3:1-5: type mismatch: can't apply LT to Bool operands; only == and != are supported."},
+	},
 }
 
 func TestCheckInvalidPrograms(t *testing.T) {
@@ -934,10 +944,10 @@ counter internal
   }
 }
 `},
-	{"const pattern in comparison", `
+	{"const pattern in equality comparison", `
 text w
 const l / /
-w < 1 < l {
+(w < 1) == l {
 }
 `},
 	{"two const patterns in comparison", `

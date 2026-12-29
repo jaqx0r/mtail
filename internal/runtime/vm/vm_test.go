@@ -1125,23 +1125,18 @@ func TestIPMatchInstr(t *testing.T) {
 
 func TestCompareBool(t *testing.T) {
 	tests := []struct {
-		name string
-		a, b bool
-		op   int
-		want bool
+		name    string
+		a, b    bool
+		op      int
+		want    bool
+		wantErr bool
 	}{
-		{"false < false", false, false, -1, false},
-		{"false < true", false, true, -1, true},
-		{"true < false", true, false, -1, false},
-		{"true < true", true, true, -1, false},
-		{"false == false", false, false, 0, true},
-		{"false == true", false, true, 0, false},
-		{"true == false", true, false, 0, false},
-		{"true == true", true, true, 0, true},
-		{"false > false", false, false, 1, false},
-		{"false > true", false, true, 1, false},
-		{"true > false", true, false, 1, true},
-		{"true > true", true, true, 1, false},
+		{"false == false", false, false, 0, true, false},
+		{"false == true", false, true, 0, false, false},
+		{"true == false", true, false, 0, false, false},
+		{"true == true", true, true, 0, true, false},
+		{"false < true rejected", false, true, -1, false, true},
+		{"true > false rejected", true, false, 1, false, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1150,6 +1145,12 @@ func TestCompareBool(t *testing.T) {
 			v.t.Push(tc.a)
 			v.t.Push(tc.b)
 			v.execute(&v.t, i)
+			if tc.wantErr {
+				if !v.terminate {
+					t.Fatalf("expected runtime error, got none")
+				}
+				return
+			}
 			if v.terminate {
 				t.Fatalf("Execution failed: %s", v.RuntimeErrorString())
 			}
