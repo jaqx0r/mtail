@@ -298,7 +298,26 @@ func compareString(a, b string, opnd int) (bool, error) {
 	}
 }
 
+func compareBool(a, b bool, opnd int) (bool, error) {
+	switch opnd {
+	case -1:
+		return !a && b, nil
+	case 0:
+		return a == b, nil
+	case 1:
+		return a && !b, nil
+	default:
+		return false, errors.Errorf("unexpected operator type %d", opnd)
+	}
+}
+
 func compare(a, b interface{}, opnd int) (bool, error) {
+	if lxB, lxIsBool := a.(bool); lxIsBool {
+		if rxB, rxIsBool := b.(bool); rxIsBool {
+			return compareBool(lxB, rxB, opnd)
+		}
+	}
+
 	lxF, lxIsFloat := a.(float64)
 	rxF, rxIsFloat := b.(float64)
 
