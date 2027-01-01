@@ -134,5 +134,11 @@ func (c *Compiler) Compile(name string, input io.Reader) (obj *code.Object, err 
 	}
 
 	obj, err = codegen.CodeGen(name, ast)
+	if err != nil {
+		return
+	}
+	if !c.disableOptimisation {
+		opt.OptimiseBytecode(obj)
+	}
 	return
 }
