@@ -1345,7 +1345,9 @@ func TestCodeGenFromSource(t *testing.T) {
 				t.Log("Typed AST:\n" + s.Dump(ast))
 			}
 			testutil.FatalIfErr(t, err)
-			obj, err := codegen.CodeGen(tc.name, ast)
+			ir, err := codegen.Build(tc.name, ast)
+			testutil.FatalIfErr(t, err)
+			obj, err := codegen.Emit(ir)
 			testutil.FatalIfErr(t, err)
 			testutil.ExpectNoDiff(t, tc.expectedLogs, obj.LogRestriction, testutil.AllowUnexported(code.Instr{}))
 
@@ -1418,7 +1420,9 @@ func TestCodeGenFromAST(t *testing.T) {
 	for _, tc := range testCodeGenASTs {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
-			obj, err := codegen.CodeGen(tc.name, tc.ast)
+			ir, err := codegen.Build(tc.name, tc.ast)
+			testutil.FatalIfErr(t, err)
+			obj, err := codegen.Emit(ir)
 			testutil.FatalIfErr(t, err)
 			testutil.ExpectNoDiff(t, tc.prog, obj.Program, testutil.AllowUnexported(code.Instr{}))
 		})
@@ -1438,7 +1442,9 @@ func TestCodeGenIPMatchSets(t *testing.T) {
 	testutil.FatalIfErr(t, err)
 	n, err = checker.Check(n, 0, 0)
 	testutil.FatalIfErr(t, err)
-	obj, err := codegen.CodeGen("ipmatch sets", n)
+	ir, err := codegen.Build("ipmatch sets", n)
+	testutil.FatalIfErr(t, err)
+	obj, err := codegen.Emit(ir)
 	testutil.FatalIfErr(t, err)
 
 	var sets []string
@@ -1467,5 +1473,328 @@ func TestCodeGenIPMatchSets(t *testing.T) {
 	if diff := testutil.Diff(0, len(obj.Strings)); diff != "" {
 		t.Log("len(obj.Strings)")
 		t.Error(diff)
+	}
+}
+
+func TestBuild(t *testing.T) {
+	tests := []struct {
+		name         string
+		source       string
+		wantProg     []*code.BasicBlock
+		wantInitProg []*code.BasicBlock
+	}{
+		{
+			name:   "simple line counter",
+			source: "counter lines_total\n/$/ { lines_total++\n }\n",
+			wantProg: []*code.BasicBlock{
+				{
+					ID:         0,
+					Instrs:     []code.Instr{{code.Match, 0, 1}},
+					TermOp:     code.Jnm,
+					Target:     1,
+					Next:       3,
+					SourceLine: 1,
+				},
+				{
+					ID: 3,
+					Instrs: []code.Instr{
+						{code.Setmatched, false, 1},
+						{code.Mload, 0, 1},
+						{code.Dload, 0, 1},
+						{code.Inc, nil, 1},
+						{code.Setmatched, true, 1},
+					},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   1,
+				},
+				{
+					ID:     1,
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   2,
+				},
+				{
+					ID:     2,
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
+			},
+		},
+		{
+			name: "cond else",
+			source: `counter a
+counter b
+/$/ {
+  a++
+} else {
+  b++
+}
+`,
+			wantProg: []*code.BasicBlock{
+				{
+					ID:         0,
+					Instrs:     []code.Instr{{code.Match, 0, 2}},
+					TermOp:     code.Jnm,
+					Target:     1,
+					Next:       3,
+					SourceLine: 2,
+				},
+				{
+					ID: 3,
+					Instrs: []code.Instr{
+						{code.Setmatched, false, 2},
+						{code.Mload, 0, 3},
+						{code.Dload, 0, 3},
+						{code.Inc, nil, 3},
+						{code.Setmatched, true, 2},
+					},
+					TermOp:     code.Jmp,
+					Target:     2,
+					Next:       -1,
+					SourceLine: 2,
+				},
+				{
+					ID: 1,
+					Instrs: []code.Instr{
+						{code.Mload, 1, 5},
+						{code.Dload, 0, 5},
+						{code.Inc, nil, 5},
+					},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   2,
+				},
+				{
+					ID:     2,
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
+			},
+		},
+		{
+			name:   "del rewrites dload",
+			source: "counter a by b\ndel a[\"k\"] after 1h\n",
+			wantProg: []*code.BasicBlock{
+				{
+					ID: 0,
+					Instrs: []code.Instr{
+						{code.Push, time.Hour, 1},
+						{code.Str, 0, 1},
+						{code.Mload, 0, 1},
+						{code.Expire, 1, 1},
+					},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			n, err := parser.Parse(tc.name, strings.NewReader(tc.source))
+			testutil.FatalIfErr(t, err)
+			n, err = checker.Check(n, 0, 0)
+			testutil.FatalIfErr(t, err)
+			ir, err := codegen.Build(tc.name, n)
+			testutil.FatalIfErr(t, err)
+			testutil.ExpectNoDiff(t, tc.wantProg, ir.Program, testutil.AllowUnexported(code.Instr{}))
+			testutil.ExpectNoDiff(t, tc.wantInitProg, ir.InitProgram, testutil.AllowUnexported(code.Instr{}))
+		})
+	}
+}
+
+func TestBuildSequentialBeginBlocks(t *testing.T) {
+	n := &ast.StmtList{
+		Children: []ast.Node{
+			&ast.BeginStmt{
+				Block: &ast.IntLit{I: 1},
+			},
+			&ast.BeginStmt{
+				Block: &ast.IntLit{I: 2},
+			},
+		},
+	}
+	ir, err := codegen.Build("begin blocks", n)
+	testutil.FatalIfErr(t, err)
+
+	wantProg := []*code.BasicBlock{
+		{ID: 0, TermOp: code.Bad, Target: -1, Next: -1},
+	}
+	wantInit := []*code.BasicBlock{
+		{
+			ID:     1,
+			Instrs: []code.Instr{{code.Push, int64(1), 0}},
+			TermOp: code.Bad,
+			Target: -1,
+			Next:   2,
+		},
+		{
+			ID:     2,
+			Instrs: []code.Instr{{code.Push, int64(2), 0}},
+			TermOp: code.Bad,
+			Target: -1,
+			Next:   -1,
+		},
+	}
+	testutil.ExpectNoDiff(t, wantProg, ir.Program, testutil.AllowUnexported(code.Instr{}))
+	testutil.ExpectNoDiff(t, wantInit, ir.InitProgram, testutil.AllowUnexported(code.Instr{}))
+}
+
+func TestEmit(t *testing.T) {
+	tests := []struct {
+		name     string
+		prog     []*code.BasicBlock
+		initProg []*code.BasicBlock
+		want     []code.Instr
+		wantInit []code.Instr
+	}{
+		{
+			name: "empty",
+			prog: nil,
+			want: nil,
+		},
+		{
+			name: "single empty block",
+			prog: []*code.BasicBlock{
+				{ID: 0, TermOp: code.Bad, Target: -1, Next: -1},
+			},
+			want: nil,
+		},
+		{
+			name: "omit redundant jmp to next layout block",
+			prog: []*code.BasicBlock{
+				{
+					ID:         0,
+					Instrs:     []code.Instr{{code.Push, int64(1), 1}},
+					TermOp:     code.Jmp,
+					Target:     1,
+					Next:       -1,
+					SourceLine: 1,
+				},
+				{
+					ID:     1,
+					Instrs: []code.Instr{{code.Stop, nil, 1}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
+			},
+			want: []code.Instr{
+				{code.Push, int64(1), 1},
+				{code.Stop, nil, 1},
+			},
+		},
+		{
+			name: "invert conditional jump when target is next layout block",
+			prog: []*code.BasicBlock{
+				{
+					ID:         0,
+					Instrs:     []code.Instr{{code.Scmp, 0, 1}},
+					TermOp:     code.Jnm,
+					Target:     1,
+					Next:       2,
+					SourceLine: 1,
+				},
+				{
+					ID:     1,
+					Instrs: []code.Instr{{code.Inc, nil, 2}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   2,
+				},
+				{
+					ID:     2,
+					Instrs: []code.Instr{{code.Stop, nil, 3}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
+			},
+			want: []code.Instr{
+				{code.Scmp, 0, 1},
+				{code.Jm, 3, 1},
+				{code.Inc, nil, 2},
+				{code.Stop, nil, 3},
+			},
+		},
+		{
+			name: "emit jmp to exit when target is -1 and later blocks follow",
+			prog: []*code.BasicBlock{
+				{
+					ID:         0,
+					Instrs:     []code.Instr{{code.Match, 0, 1}},
+					TermOp:     code.Jnm,
+					Target:     2,
+					Next:       1,
+					SourceLine: 1,
+				},
+				{
+					ID:         1,
+					Instrs:     []code.Instr{{code.Inc, nil, 2}},
+					TermOp:     code.Jmp,
+					Target:     -1,
+					Next:       -1,
+					SourceLine: 2,
+				},
+				{
+					ID:     2,
+					Instrs: []code.Instr{{code.Stop, nil, 3}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
+			},
+			want: []code.Instr{
+				{code.Match, 0, 1},
+				{code.Jnm, 4, 1},
+				{code.Inc, nil, 2},
+				{code.Jmp, 5, 2},
+				{code.Stop, nil, 3},
+			},
+		},
+		{
+			name: "emits both Program and InitProgram",
+			prog: []*code.BasicBlock{
+				{
+					ID:     0,
+					Instrs: []code.Instr{{code.Stop, nil, 1}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
+			},
+			initProg: []*code.BasicBlock{
+				{
+					ID:     1,
+					Instrs: []code.Instr{{code.Push, int64(7), 1}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
+			},
+			want:     []code.Instr{{code.Stop, nil, 1}},
+			wantInit: []code.Instr{{code.Push, int64(7), 1}},
+		},
+	}
+
+	for _, tc := range tests {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			ir := &codegen.IR{
+				Obj:         &code.Object{},
+				Program:     tc.prog,
+				InitProgram: tc.initProg,
+			}
+			obj, err := codegen.Emit(ir)
+			testutil.FatalIfErr(t, err)
+			testutil.ExpectNoDiff(t, tc.want, obj.Program, testutil.AllowUnexported(code.Instr{}))
+			testutil.ExpectNoDiff(t, tc.wantInit, obj.InitProgram, testutil.AllowUnexported(code.Instr{}))
+		})
 	}
 }

@@ -133,6 +133,14 @@ func (c *Compiler) Compile(name string, input io.Reader) (obj *code.Object, err 
 		}
 	}
 
-	obj, err = codegen.CodeGen(name, ast)
+	ir, err := codegen.Build(name, ast)
+	if err != nil {
+		return
+	}
+	if !c.disableOptimisation {
+		ir.Program = opt.OptimiseBlocks(ir.Program)
+		ir.InitProgram = opt.OptimiseBlocks(ir.InitProgram)
+	}
+	obj, err = codegen.Emit(ir)
 	return
 }

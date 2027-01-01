@@ -21,6 +21,7 @@ go_test(
     srcs = ["compiler_test.go"],
     deps = [
         ":compiler",
+        "//internal/runtime/code",
         "//internal/testutil",
     ],
 )

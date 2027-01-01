@@ -2,10 +2,14 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "opt",
-    srcs = ["opt.go"],
+    srcs = [
+        "block.go",
+        "opt.go",
+    ],
     importpath = "github.com/jaqx0r/mtail/internal/runtime/compiler/opt",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/runtime/code",
         "//internal/runtime/compiler/ast",
         "//internal/runtime/compiler/errors",
         "//internal/runtime/compiler/parser",
@@ -17,9 +21,13 @@ go_library(
 go_test(
     name = "opt_test",
     size = "small",
-    srcs = ["opt_test.go"],
+    srcs = [
+        "block_test.go",
+        "opt_test.go",
+    ],
     deps = [
         ":opt",
+        "//internal/runtime/code",
         "//internal/runtime/compiler/ast",
         "//internal/runtime/compiler/parser",
         "//internal/runtime/compiler/symbol",
