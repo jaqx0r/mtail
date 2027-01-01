@@ -3,7 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "opt",
     srcs = [
-        "bytecode.go",
+        "block.go",
         "opt.go",
     ],
     importpath = "github.com/jaqx0r/mtail/internal/runtime/compiler/opt",
@@ -22,7 +22,7 @@ go_test(
     name = "opt_test",
     size = "small",
     srcs = [
-        "bytecode_test.go",
+        "block_test.go",
         "opt_test.go",
     ],
     deps = [
