@@ -66,6 +66,38 @@ var handleVarzTests = []struct {
 		`foo{prog=test,instance=gunstar} hi
 `,
 	},
+	{
+		// Label values are derived from log line contents, so structural
+		// characters in them must not inject extra labels or records.
+		"label value with structural characters",
+		[]*metrics.Metric{
+			{
+				Name:    "foo",
+				Program: "test",
+				Kind:    metrics.Counter,
+				Keys:    []string{"ua"},
+				LabelValues: []*metrics.LabelValue{{
+					Labels: []string{"Mozilla 5.0,admin=true}\nfoo{prog=test,instance=gunstar} 999"},
+					Value:  datum.MakeInt(1, time.Unix(1397586900, 0)),
+				}},
+			},
+		},
+		`foo{ua=Mozilla_5.0_admin_true__foo_prog_test_instance_gunstar__999,prog=test,instance=gunstar} 1
+`,
+	},
+	{
+		"text value with newline",
+		[]*metrics.Metric{
+			{
+				Name:        "foo",
+				Program:     "test",
+				Kind:        metrics.Text,
+				LabelValues: []*metrics.LabelValue{{Labels: []string{}, Value: datum.MakeString("hi\nfoo{prog=test,instance=gunstar} 999", time.Unix(1397586900, 0))}},
+			},
+		},
+		`foo{prog=test,instance=gunstar} hi_foo{prog=test,instance=gunstar} 999
+`,
+	},
 }
 
 func TestHandleVarz(t *testing.T) {
