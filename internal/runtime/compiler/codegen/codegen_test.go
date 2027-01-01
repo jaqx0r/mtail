@@ -1345,7 +1345,9 @@ func TestCodeGenFromSource(t *testing.T) {
 				t.Log("Typed AST:\n" + s.Dump(ast))
 			}
 			testutil.FatalIfErr(t, err)
-			obj, err := codegen.CodeGen(tc.name, ast)
+			ir, err := codegen.Build(tc.name, ast)
+			testutil.FatalIfErr(t, err)
+			obj, err := codegen.Emit(ir)
 			testutil.FatalIfErr(t, err)
 			testutil.ExpectNoDiff(t, tc.expectedLogs, obj.LogRestriction, testutil.AllowUnexported(code.Instr{}))
 
@@ -1418,7 +1420,9 @@ func TestCodeGenFromAST(t *testing.T) {
 	for _, tc := range testCodeGenASTs {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
-			obj, err := codegen.CodeGen(tc.name, tc.ast)
+			ir, err := codegen.Build(tc.name, tc.ast)
+			testutil.FatalIfErr(t, err)
+			obj, err := codegen.Emit(ir)
 			testutil.FatalIfErr(t, err)
 			testutil.ExpectNoDiff(t, tc.prog, obj.Program, testutil.AllowUnexported(code.Instr{}))
 		})
@@ -1438,7 +1442,9 @@ func TestCodeGenIPMatchSets(t *testing.T) {
 	testutil.FatalIfErr(t, err)
 	n, err = checker.Check(n, 0, 0)
 	testutil.FatalIfErr(t, err)
-	obj, err := codegen.CodeGen("ipmatch sets", n)
+	ir, err := codegen.Build("ipmatch sets", n)
+	testutil.FatalIfErr(t, err)
+	obj, err := codegen.Emit(ir)
 	testutil.FatalIfErr(t, err)
 
 	var sets []string

@@ -45,15 +45,6 @@ type codegen struct {
 	maxDims    int                // Track the maximum number of dimension keys across all Dload emissions.
 }
 
-// CodeGen compiles the program AST to bytecode and data without bytecode optimisation.
-func CodeGen(name string, n ast.Node) (*code.Object, error) {
-	ir, err := Build(name, n)
-	if err != nil {
-		return nil, err
-	}
-	return Emit(ir)
-}
-
 // Build is the first phase of code generation: it walks the AST and constructs
 // basic blocks for Program and InitProgram along with object metadata.
 func Build(name string, n ast.Node) (*IR, error) {
