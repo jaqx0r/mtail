@@ -1,4 +1,4 @@
-// Copyright 2026 Google Inc. All Rights Reserved.
+// Copyright 2027 The mtail Authors. All Rights Reserved.
 // This file is available under the Apache license.
 
 package opt_test
