@@ -22,28 +22,66 @@ import (
 	"github.com/jaqx0r/mtail/internal/runtime/ipset"
 )
 
+// IR holds the intermediate basic-block representation produced by Build before
+// optional optimisation passes and final bytecode emission by Emit.
+type IR struct {
+	Obj         *code.Object
+	Program     []*code.BasicBlock
+	InitProgram []*code.BasicBlock
+}
+
 // codegen represents a code generator.
 type codegen struct {
 	name string // Name of the program.
 
 	errors errors.ErrorList // Any compile errors detected are accumulated here.
-	obj    code.Object      // The object to return, if successful.
+	obj    code.Object      // The object metadata and constants to return, if successful.
 
-	l       []int           // Label table for recording jump destinations.
-	decos   []*ast.DecoStmt // Decorator stack to unwind when entering decorated blocks.
-	maxDims int             // Track the maximum number of dimension keys across all Dload emissions.
+	blocks     []*code.BasicBlock // Basic blocks for the active program buffer.
+	initBlocks []*code.BasicBlock // Basic blocks accumulated from BEGIN blocks.
+	cur        *code.BasicBlock   // Active basic block being populated.
+	nextID     int                // Monotonic block ID counter.
+	decos      []*ast.DecoStmt    // Decorator stack to unwind when entering decorated blocks.
+	maxDims    int                // Track the maximum number of dimension keys across all Dload emissions.
 }
 
-// CodeGen is the function that compiles the program to bytecode and data.
+// CodeGen compiles the program AST to bytecode and data without bytecode optimisation.
 func CodeGen(name string, n ast.Node) (*code.Object, error) {
+	ir, err := Build(name, n)
+	if err != nil {
+		return nil, err
+	}
+	return Emit(ir)
+}
+
+// Build is the first phase of code generation: it walks the AST and constructs
+// basic blocks for Program and InitProgram along with object metadata.
+func Build(name string, n ast.Node) (*IR, error) {
 	c := &codegen{name: name}
+	entry := c.newBlock()
+	c.blocks = []*code.BasicBlock{entry}
+	c.cur = entry
 	_ = ast.Walk(c, n)
-	c.writeJumps()
 	c.obj.MaxDimensions = c.maxDims
 	if len(c.errors) > 0 {
 		return nil, &c.errors
 	}
-	return &c.obj, nil
+	return &IR{
+		Obj:         &c.obj,
+		Program:     c.blocks,
+		InitProgram: c.initBlocks,
+	}, nil
+}
+
+// Emit is the second phase of code generation: it lays out basic blocks and
+// flattens them into bytecode instructions in ir.Obj.
+func Emit(ir *IR) (*code.Object, error) {
+	if ir == nil || ir.Obj == nil {
+		return nil, nil
+	}
+	ir.Obj.Program = emitBlocks(ir.Program)
+	ir.Obj.InitProgram = emitBlocks(ir.InitProgram)
+	return ir.Obj, nil
 }
 
 func (c *codegen) errorf(pos *position.Position, format string, args ...interface{}) {
@@ -51,26 +89,43 @@ func (c *codegen) errorf(pos *position.Position, format string, args ...interfac
 	c.errors.Add(pos, e)
 }
 
+func (c *codegen) newBlock() *code.BasicBlock {
+	b := &code.BasicBlock{
+		ID:     c.nextID,
+		Target: -1,
+		Next:   -1,
+	}
+	c.nextID++
+	return b
+}
+
+func (c *codegen) startBlock(b *code.BasicBlock) {
+	if c.cur != nil && c.cur.TermOp == code.Bad && c.cur.Next == -1 {
+		c.cur.Next = b.ID
+	}
+	c.blocks = append(c.blocks, b)
+	c.cur = b
+}
+
 func (c *codegen) emit(n ast.Node, opcode code.Opcode, operand interface{}) {
 	slog.Debug("emitting instruction", "opcode", opcode, "operand", operand, "line", n.Pos().Line, "node", fmt.Sprintf("%#v", n))
-	c.obj.Program = append(c.obj.Program, code.Instr{opcode, operand, n.Pos().Line})
+	c.cur.Instrs = append(c.cur.Instrs, code.Instr{opcode, operand, n.Pos().Line})
 }
 
-// newLabel creates a new label to jump to.
-func (c *codegen) newLabel() (l int) {
-	l = len(c.l)
-	c.l = append(c.l, -1)
-	return
+func (c *codegen) emitJmp(n ast.Node, target *code.BasicBlock) {
+	c.cur.TermOp = code.Jmp
+	c.cur.Target = target.ID
+	c.cur.Next = -1
+	c.cur.SourceLine = n.Pos().Line
 }
 
-// setLabel points a label to the next instruction.
-func (c *codegen) setLabel(l int) {
-	c.l[l] = c.pc() + 1
-}
-
-// pc returns the program offset of the last instruction.
-func (c *codegen) pc() int {
-	return len(c.obj.Program) - 1
+func (c *codegen) emitCondJmp(n ast.Node, op code.Opcode, target *code.BasicBlock) {
+	fallthroughBlock := c.newBlock()
+	c.cur.TermOp = op
+	c.cur.Target = target.ID
+	c.cur.Next = fallthroughBlock.ID
+	c.cur.SourceLine = n.Pos().Line
+	c.startBlock(fallthroughBlock)
 }
 
 func (c *codegen) VisitBefore(node ast.Node) (ast.Visitor, ast.Node) {
@@ -174,11 +229,11 @@ func (c *codegen) VisitBefore(node ast.Node) (ast.Visitor, ast.Node) {
 		return nil, n
 
 	case *ast.CondStmt:
-		lElse := c.newLabel()
-		lEnd := c.newLabel()
+		bElse := c.newBlock()
+		bEnd := c.newBlock()
 		if n.Cond != nil {
 			n.Cond = ast.Walk(c, n.Cond)
-			c.emit(n, code.Jnm, lElse)
+			c.emitCondJmp(n, code.Jnm, bElse)
 		}
 		// Set matched flag false for children.
 		c.emit(n, code.Setmatched, false)
@@ -186,23 +241,33 @@ func (c *codegen) VisitBefore(node ast.Node) (ast.Visitor, ast.Node) {
 		// Re-set matched flag to true for rest of current block.
 		c.emit(n, code.Setmatched, true)
 		if n.Else != nil {
-			c.emit(n, code.Jmp, lEnd)
+			c.emitJmp(n, bEnd)
 		}
-		c.setLabel(lElse)
+		c.startBlock(bElse)
 		if n.Else != nil {
 			n.Else = ast.Walk(c, n.Else)
 		}
-		c.setLabel(lEnd)
+		c.startBlock(bEnd)
 		return nil, n
 
 	case *ast.BeginStmt:
-		// Save the current program buffer, switch to a fresh one for the BEGIN block.
-		// After walking the block, accumulate the emitted instructions into InitProgram.
-		savedProg := c.obj.Program
-		c.obj.Program = []code.Instr{}
+		// Save the current block buffer, switch to a fresh one for the BEGIN block.
+		// After walking the block, accumulate the emitted blocks into initBlocks.
+		savedBlocks := c.blocks
+		savedCur := c.cur
+		initEntry := c.newBlock()
+		if len(c.initBlocks) > 0 {
+			prev := c.initBlocks[len(c.initBlocks)-1]
+			if prev.TermOp == code.Bad && prev.Next == -1 {
+				prev.Next = initEntry.ID
+			}
+		}
+		c.blocks = []*code.BasicBlock{initEntry}
+		c.cur = initEntry
 		n.Block = ast.Walk(c, n.Block)
-		c.obj.InitProgram = append(c.obj.InitProgram, c.obj.Program...)
-		c.obj.Program = savedProg
+		c.initBlocks = append(c.initBlocks, c.blocks...)
+		c.blocks = savedBlocks
+		c.cur = savedCur
 		return nil, n
 
 	case *ast.PatternExpr:
@@ -339,10 +404,12 @@ func (c *codegen) VisitBefore(node ast.Node) (ast.Visitor, ast.Node) {
 		}
 		ast.Walk(c, n.N)
 		// overwrite the dload instruction
-		pc := c.pc()
-		c.obj.Program[pc].Opcode = code.Del
-		if n.Expiry > 0 {
-			c.obj.Program[pc].Opcode = code.Expire
+		if len(c.cur.Instrs) > 0 {
+			idx := len(c.cur.Instrs) - 1
+			c.cur.Instrs[idx].Opcode = code.Del
+			if n.Expiry > 0 {
+				c.cur.Instrs[idx].Opcode = code.Expire
+			}
 		}
 
 	case *ast.LogFilter:
@@ -401,31 +468,31 @@ func (c *codegen) VisitBefore(node ast.Node) (ast.Visitor, ast.Node) {
 	case *ast.BinaryExpr:
 		switch n.Op {
 		case parser.AND:
-			lFalse := c.newLabel()
-			lEnd := c.newLabel()
+			bFalse := c.newBlock()
+			bEnd := c.newBlock()
 			ast.Walk(c, n.LHS)
-			c.emit(n, code.Jnm, lFalse)
+			c.emitCondJmp(n, code.Jnm, bFalse)
 			ast.Walk(c, n.RHS)
-			c.emit(n, code.Jnm, lFalse)
+			c.emitCondJmp(n, code.Jnm, bFalse)
 			c.emit(n, code.Push, true)
-			c.emit(n, code.Jmp, lEnd)
-			c.setLabel(lFalse)
+			c.emitJmp(n, bEnd)
+			c.startBlock(bFalse)
 			c.emit(n, code.Push, false)
-			c.setLabel(lEnd)
+			c.startBlock(bEnd)
 			return nil, n
 
 		case parser.OR:
-			lTrue := c.newLabel()
-			lEnd := c.newLabel()
+			bTrue := c.newBlock()
+			bEnd := c.newBlock()
 			ast.Walk(c, n.LHS)
-			c.emit(n, code.Jm, lTrue)
+			c.emitCondJmp(n, code.Jm, bTrue)
 			ast.Walk(c, n.RHS)
-			c.emit(n, code.Jm, lTrue)
+			c.emitCondJmp(n, code.Jm, bTrue)
 			c.emit(n, code.Push, false)
-			c.emit(n, code.Jmp, lEnd)
-			c.setLabel(lTrue)
+			c.emitJmp(n, bEnd)
+			c.startBlock(bTrue)
 			c.emit(n, code.Push, true)
-			c.setLabel(lEnd)
+			c.startBlock(bEnd)
 			return nil, n
 
 		case parser.ADD_ASSIGN:
@@ -549,8 +616,8 @@ func (c *codegen) VisitAfter(node ast.Node) ast.Node {
 	case *ast.BinaryExpr:
 		switch n.Op {
 		case parser.LT, parser.GT, parser.LE, parser.GE, parser.EQ, parser.NE:
-			lFail := c.newLabel()
-			lEnd := c.newLabel()
+			bFail := c.newBlock()
+			bEnd := c.newBlock()
 			var cmpArg int
 			var jumpOp code.Opcode
 			switch n.Op {
@@ -587,12 +654,12 @@ func (c *codegen) VisitAfter(node ast.Node) ast.Node {
 				}
 			}
 			c.emit(n, cmpOp, cmpArg)
-			c.emit(n, jumpOp, lFail)
+			c.emitCondJmp(n, jumpOp, bFail)
 			c.emit(n, code.Push, true)
-			c.emit(n, code.Jmp, lEnd)
-			c.setLabel(lFail)
+			c.emitJmp(n, bEnd)
+			c.startBlock(bFail)
 			c.emit(n, code.Push, false)
-			c.setLabel(lEnd)
+			c.startBlock(bEnd)
 		case parser.ADD_ASSIGN:
 			// When operand is not nil, inc pops the delta from the stack.
 			switch {
@@ -685,26 +752,89 @@ func (c *codegen) emitConversion(n ast.Node, inType, outType types.Type) error {
 	return nil
 }
 
-func (c *codegen) writeJumps() {
-	c.resolveJumps(c.obj.Program)
-	c.resolveJumps(c.obj.InitProgram)
-}
+func emitBlocks(blocks []*code.BasicBlock) []code.Instr {
+	if len(blocks) == 0 {
+		return nil
+	}
 
-func (c *codegen) resolveJumps(prog []code.Instr) {
-	for j, i := range prog {
-		switch i.Opcode {
-		case code.Jmp, code.Jm, code.Jnm:
-			index := i.Operand.(int)
-			if index > len(c.l) {
-				c.errorf(nil, "no jump at label %v, table is %v", i.Operand, c.l)
-				continue
+	nextLayout := func(i int) int {
+		if i+1 < len(blocks) {
+			return blocks[i+1].ID
+		}
+		return -1
+	}
+
+	// Pass 1: assign starting PC to each block.
+	pcs := make(map[int]int, len(blocks))
+	curPC := 0
+	for i, b := range blocks {
+		pcs[b.ID] = curPC
+		curPC += len(b.Instrs)
+		nextID := nextLayout(i)
+		switch b.TermOp {
+		case code.Bad:
+			if b.Next != nextID {
+				curPC++
 			}
-			offset := c.l[index]
-			if offset <= j {
-				c.errorf(nil, "backward jump detected for label %v from %d to %d", i.Operand, j, offset)
-				continue
+		case code.Jmp:
+			if b.Target != nextID {
+				curPC++
 			}
-			prog[j].Operand = c.l[index]
+		case code.Jm, code.Jnm:
+			curPC++
+			if b.Target != nextID && b.Next != nextID {
+				curPC++
+			}
 		}
 	}
+	if curPC == 0 {
+		return nil
+	}
+	exitPC := curPC
+
+	resolvePC := func(id int) int {
+		if id == -1 {
+			return exitPC
+		}
+		return pcs[id]
+	}
+
+	// Pass 2: emit instructions with resolved jump targets.
+	prog := make([]code.Instr, 0, curPC)
+	for i, b := range blocks {
+		prog = append(prog, b.Instrs...)
+		nextID := nextLayout(i)
+		switch b.TermOp {
+		case code.Bad:
+			if b.Next != nextID {
+				prog = append(prog, code.Instr{Opcode: code.Jmp, Operand: resolvePC(b.Next), SourceLine: b.SourceLine})
+			}
+		case code.Jmp:
+			if b.Target != nextID {
+				prog = append(prog, code.Instr{Opcode: code.Jmp, Operand: resolvePC(b.Target), SourceLine: b.SourceLine})
+			}
+		case code.Jm, code.Jnm:
+			if b.Target == nextID && b.Next != nextID {
+				prog = append(prog, code.Instr{
+					Opcode:     code.InvertJump(b.TermOp),
+					Operand:    resolvePC(b.Next),
+					SourceLine: b.SourceLine,
+				})
+			} else {
+				prog = append(prog, code.Instr{
+					Opcode:     b.TermOp,
+					Operand:    resolvePC(b.Target),
+					SourceLine: b.SourceLine,
+				})
+				if b.Next != nextID {
+					prog = append(prog, code.Instr{
+						Opcode:     code.Jmp,
+						Operand:    resolvePC(b.Next),
+						SourceLine: b.SourceLine,
+					})
+				}
+			}
+		}
+	}
+	return prog
 }

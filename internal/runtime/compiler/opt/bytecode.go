@@ -5,207 +5,222 @@ package opt
 
 import "github.com/jaqx0r/mtail/internal/runtime/code"
 
-// OptimiseBytecode applies peephole optimisations to the compiled bytecode in obj.
-func OptimiseBytecode(obj *code.Object) {
-	if obj == nil {
-		return
-	}
-	obj.Program = OptimiseProgram(obj.Program)
-	obj.InitProgram = OptimiseProgram(obj.InitProgram)
+// peepholeRule describes a local intra-block instruction rewrite.
+// Because basic blocks have no interior jump targets, rules never need to
+// check or update control-flow metadata.
+type peepholeRule struct {
+	length  int
+	match   func([]code.Instr) bool
+	replace func([]code.Instr) []code.Instr
 }
 
-// OptimiseProgram runs peephole optimisations on a bytecode instruction slice
-// until a fixed point is reached, remapping jump targets as instructions are removed.
-func OptimiseProgram(prog []code.Instr) []code.Instr {
-	if len(prog) < 2 {
-		return prog
+var peepholeRules = []peepholeRule{
+	{
+		// Eliminate reversed unary cast pairs: s2i/i2s and i2s/s2i.
+		// Binary s2i (strtol) has a non-nil base operand and is preserved.
+		length: 2,
+		match: func(w []code.Instr) bool {
+			return (w[0].Opcode == code.S2i && w[0].Operand == nil && w[1].Opcode == code.I2s) ||
+				(w[0].Opcode == code.I2s && w[1].Opcode == code.S2i && w[1].Operand == nil)
+		},
+		replace: func(_ []code.Instr) []code.Instr {
+			return nil
+		},
+	},
+}
+
+// OptimiseBlocks runs intra-block peephole rules, branch threading, and dead
+// block elimination over a basic-block slice until a fixed point is reached.
+func OptimiseBlocks(blocks []*code.BasicBlock) []*code.BasicBlock {
+	if len(blocks) == 0 {
+		return blocks
 	}
-	out := make([]code.Instr, len(prog))
-	copy(out, prog)
 	for {
-		var changed bool
-		out, changed = optimiseProgramPass(out)
-		if !changed || len(out) < 2 {
+		changed := false
+		for _, b := range blocks {
+			if applyPeepholes(b) {
+				changed = true
+			}
+		}
+		if threadBranches(blocks) {
+			changed = true
+		}
+		next := eliminateDeadBlocks(blocks)
+		if len(next) != len(blocks) {
+			changed = true
+		}
+		blocks = next
+		if !changed {
 			break
 		}
 	}
-	return out
+	return blocks
 }
 
-func isJump(op code.Opcode) bool {
-	return op == code.Jm || op == code.Jnm || op == code.Jmp
-}
-
-func isCondJump(op code.Opcode) bool {
-	return op == code.Jm || op == code.Jnm
-}
-
-func invertJump(op code.Opcode) code.Opcode {
-	if op == code.Jm {
-		return code.Jnm
+func applyPeepholes(b *code.BasicBlock) bool {
+	if len(b.Instrs) == 0 {
+		return false
 	}
-	return code.Jm
-}
-
-func jumpTriggersOn(op code.Opcode, val bool) bool {
-	return (op == code.Jm && val) || (op == code.Jnm && !val)
-}
-
-func isReversedCastPair(a, b code.Instr) bool {
-	return (a.Opcode == code.S2i && a.Operand == nil && b.Opcode == code.I2s) ||
-		(a.Opcode == code.I2s && b.Opcode == code.S2i && b.Operand == nil)
-}
-
-func optimiseProgramPass(prog []code.Instr) ([]code.Instr, bool) {
-	n := len(prog)
-	targets := make([]int, n+1)
-	for _, instr := range prog {
-		if isJump(instr.Opcode) {
-			if t, ok := instr.Operand.(int); ok && t >= 0 && t <= n {
-				targets[t]++
-			}
-		}
-	}
-
 	changed := false
-
-	deleted := make([]bool, n)
-
-	for i := 0; i < n; i++ {
-		if deleted[i] {
-			continue
-		}
-
-		// Collapse redundant boolean materialisation before a conditional jump:
-		//   [i]   J1   i+3   (Jm or Jnm)
-		//   [i+1] Push b1    (bool)
-		//   [i+2] Jmp  i+4
-		//   [i+3] Push !b1   (bool)
-		//   [i+4] J2   T     (Jm or Jnm)
-		// into a single conditional jump to T (inverting J1 when J2 triggers on b1).
-		if target, b1, ok := matchDiamond(prog, i); ok &&
-			(target < i+1 || target > i+4) &&
-			targets[i+1] == 0 && targets[i+2] == 0 &&
-			targets[i+3] == 1 && targets[i+4] == 1 {
-			if jumpTriggersOn(prog[i+4].Opcode, b1) {
-				prog[i].Opcode = invertJump(prog[i].Opcode)
+	out := make([]code.Instr, 0, len(b.Instrs))
+	for i := 0; i < len(b.Instrs); {
+		matched := false
+		for _, rule := range peepholeRules {
+			if i+rule.length <= len(b.Instrs) && rule.match(b.Instrs[i:i+rule.length]) {
+				out = append(out, rule.replace(b.Instrs[i:i+rule.length])...)
+				i += rule.length
+				matched = true
+				changed = true
+				break
 			}
-			prog[i].Operand = target
-			deleted[i+1] = true
-			deleted[i+2] = true
-			deleted[i+3] = true
-			deleted[i+4] = true
-			changed = true
-			i += 4
-			continue
 		}
-
-		// Eliminate reversed unary cast pairs: s2i/i2s and i2s/s2i.
-		if i+1 < n && !deleted[i+1] && targets[i+1] == 0 && isReversedCastPair(prog[i], prog[i+1]) {
-			deleted[i] = true
-			deleted[i+1] = true
-			changed = true
+		if !matched {
+			out = append(out, b.Instrs[i])
 			i++
-			continue
 		}
 	}
-
 	if changed {
-		return compactAndRemap(prog, deleted), true
+		b.Instrs = out
 	}
-
-	// Retarget conditional jumps that land on a constant bool push followed by a conditional jump.
-	// Skip jumps that head a diamond pattern so shared short-circuit targets (e.g. && and || chains)
-	// collapse cleanly without leaving dead materialisation code behind.
-	for i := 0; i < n; i++ {
-		if !isCondJump(prog[i].Opcode) {
-			continue
-		}
-		if _, _, ok := matchDiamond(prog, i); ok {
-			continue
-		}
-		dest, ok := prog[i].Operand.(int)
-		if !ok || dest < 0 || dest+1 >= n {
-			continue
-		}
-		if prog[dest].Opcode != code.Push {
-			continue
-		}
-		b, okB := prog[dest].Operand.(bool)
-		if !okB || !isCondJump(prog[dest+1].Opcode) {
-			continue
-		}
-		dest2, ok2 := prog[dest+1].Operand.(int)
-		if !ok2 {
-			continue
-		}
-		var newDest int
-		if jumpTriggersOn(prog[dest+1].Opcode, b) {
-			newDest = dest2
-		} else {
-			newDest = dest + 2
-		}
-		if newDest > dest && newDest <= n {
-			prog[i].Operand = newDest
-			targets[dest]--
-			targets[newDest]++
-			changed = true
-		}
-	}
-
-	return prog, changed
+	return changed
 }
 
-func matchDiamond(prog []code.Instr, i int) (target int, b1 bool, ok bool) {
-	n := len(prog)
-	if i+4 >= n {
-		return 0, false, false
+func threadBranches(blocks []*code.BasicBlock) bool {
+	byID := make(map[int]*code.BasicBlock, len(blocks))
+	for _, b := range blocks {
+		byID[b.ID] = b
 	}
-	if !isCondJump(prog[i].Opcode) ||
-		prog[i+1].Opcode != code.Push ||
-		prog[i+2].Opcode != code.Jmp ||
-		prog[i+3].Opcode != code.Push ||
-		!isCondJump(prog[i+4].Opcode) {
-		return 0, false, false
-	}
-	t1, ok1 := prog[i].Operand.(int)
-	b1, okB1 := prog[i+1].Operand.(bool)
-	t2, ok2 := prog[i+2].Operand.(int)
-	b2, okB2 := prog[i+3].Operand.(bool)
-	target, okT := prog[i+4].Operand.(int)
-	if !ok1 || !okB1 || !ok2 || !okB2 || !okT {
-		return 0, false, false
-	}
-	if t1 != i+3 || t2 != i+4 || b2 != !b1 || target < 0 || target > n {
-		return 0, false, false
-	}
-	return target, b1, true
-}
-
-func compactAndRemap(prog []code.Instr, deleted []bool) []code.Instr {
-	n := len(prog)
-	newIndex := make([]int, n+1)
-	next := 0
-	for i := 0; i < n; i++ {
-		newIndex[i] = next
-		if !deleted[i] {
-			next++
-		}
-	}
-	newIndex[n] = next
-
-	out := make([]code.Instr, 0, next)
-	for i := 0; i < n; i++ {
-		if deleted[i] {
-			continue
-		}
-		instr := prog[i]
-		if isJump(instr.Opcode) {
-			if t, ok := instr.Operand.(int); ok && t >= 0 && t <= n {
-				instr.Operand = newIndex[t]
+	changed := false
+	for _, b := range blocks {
+		switch b.TermOp {
+		case code.Bad:
+			if b.Next != -1 {
+				if next := resolveEmpty(byID, b.Next); next != b.Next {
+					b.Next = next
+					changed = true
+				}
+			}
+		case code.Jmp:
+			if b.Target != -1 {
+				if target := resolveEmpty(byID, b.Target); target != b.Target {
+					b.Target = target
+					changed = true
+				}
+			}
+		case code.Jm, code.Jnm:
+			if b.Target != -1 {
+				if target := resolveBoolTarget(byID, b.Target); target != b.Target {
+					b.Target = target
+					changed = true
+				}
+			}
+			if b.Next != -1 {
+				if next := resolveBoolTarget(byID, b.Next); next != b.Next {
+					b.Next = next
+					changed = true
+				}
 			}
 		}
-		out = append(out, instr)
+	}
+	return changed
+}
+
+// resolveEmpty follows chains of empty unconditional forwarding blocks.
+func resolveEmpty(byID map[int]*code.BasicBlock, id int) int {
+	for steps := 0; steps <= len(byID); steps++ {
+		b, ok := byID[id]
+		if !ok || len(b.Instrs) != 0 {
+			return id
+		}
+		switch b.TermOp {
+		case code.Bad:
+			if b.Next == id {
+				return id
+			}
+			id = b.Next
+		case code.Jmp:
+			if b.Target == id {
+				return id
+			}
+			id = b.Target
+		default:
+			return id
+		}
+	}
+	return id
+}
+
+// resolveBoolTarget threads a conditional edge past empty forwarding blocks
+// and constant-boolean push blocks that immediately feed a conditional jump.
+func resolveBoolTarget(byID map[int]*code.BasicBlock, id int) int {
+	cur := resolveEmpty(byID, id)
+	b, ok := byID[cur]
+	if !ok || len(b.Instrs) != 1 || b.Instrs[0].Opcode != code.Push {
+		return cur
+	}
+	val, ok := b.Instrs[0].Operand.(bool)
+	if !ok {
+		return cur
+	}
+
+	var condBlock *code.BasicBlock
+	switch b.TermOp {
+	case code.Bad:
+		condBlock = byID[resolveEmpty(byID, b.Next)]
+	case code.Jmp:
+		condBlock = byID[resolveEmpty(byID, b.Target)]
+	case code.Jm, code.Jnm:
+		condBlock = b
+	default:
+		return cur
+	}
+	if condBlock == nil || !code.IsCondJump(condBlock.TermOp) {
+		return cur
+	}
+	if condBlock != b && len(condBlock.Instrs) != 0 {
+		return cur
+	}
+	if code.JumpTriggersOn(condBlock.TermOp, val) {
+		return resolveEmpty(byID, condBlock.Target)
+	}
+	return resolveEmpty(byID, condBlock.Next)
+}
+
+func eliminateDeadBlocks(blocks []*code.BasicBlock) []*code.BasicBlock {
+	if len(blocks) == 0 {
+		return blocks
+	}
+	byID := make(map[int]*code.BasicBlock, len(blocks))
+	for _, b := range blocks {
+		byID[b.ID] = b
+	}
+	reachable := make(map[int]bool, len(blocks))
+	stack := []int{blocks[0].ID}
+	for len(stack) > 0 {
+		id := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if id == -1 || reachable[id] {
+			continue
+		}
+		b, ok := byID[id]
+		if !ok {
+			continue
+		}
+		reachable[id] = true
+		switch b.TermOp {
+		case code.Bad:
+			stack = append(stack, b.Next)
+		case code.Jmp:
+			stack = append(stack, b.Target)
+		case code.Jm, code.Jnm:
+			stack = append(stack, b.Target, b.Next)
+		}
+	}
+	out := make([]*code.BasicBlock, 0, len(reachable))
+	for _, b := range blocks {
+		if reachable[b.ID] {
+			out = append(out, b)
+		}
 	}
 	return out
 }

@@ -11,11 +11,11 @@ import (
 	"github.com/jaqx0r/mtail/internal/testutil"
 )
 
-func TestOptimiseProgram(t *testing.T) {
+func TestOptimiseBlocks(t *testing.T) {
 	tests := []struct {
 		name string
-		in   []code.Instr
-		want []code.Instr
+		in   []*code.BasicBlock
+		want []*code.BasicBlock
 	}{
 		{
 			name: "empty",
@@ -23,322 +23,321 @@ func TestOptimiseProgram(t *testing.T) {
 			want: nil,
 		},
 		{
-			name: "single instruction",
-			in: []code.Instr{
-				{Opcode: code.Stop, Operand: nil, SourceLine: 1},
+			name: "single block",
+			in: []*code.BasicBlock{
+				{
+					ID:     0,
+					Instrs: []code.Instr{{Opcode: code.Stop, SourceLine: 1}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
 			},
-			want: []code.Instr{
-				{Opcode: code.Stop, Operand: nil, SourceLine: 1},
+			want: []*code.BasicBlock{
+				{
+					ID:     0,
+					Instrs: []code.Instr{{Opcode: code.Stop, SourceLine: 1}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
 			},
 		},
 		{
 			name: "collapse comparison jnm true false jnm",
-			in: []code.Instr{
-				{Opcode: code.Push, Operand: int64(1), SourceLine: 1},
-				{Opcode: code.Push, Operand: int64(0), SourceLine: 1},
-				{Opcode: code.Icmp, Operand: 1, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 6, SourceLine: 1},
-				{Opcode: code.Push, Operand: true, SourceLine: 1},
-				{Opcode: code.Jmp, Operand: 7, SourceLine: 1},
-				{Opcode: code.Push, Operand: false, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 13, SourceLine: 1},
-				{Opcode: code.Setmatched, Operand: false, SourceLine: 1},
-				{Opcode: code.Mload, Operand: 0, SourceLine: 2},
-				{Opcode: code.Dload, Operand: 0, SourceLine: 2},
-				{Opcode: code.Inc, Operand: nil, SourceLine: 2},
-				{Opcode: code.Setmatched, Operand: true, SourceLine: 1},
+			in: []*code.BasicBlock{
+				{
+					ID: 0,
+					Instrs: []code.Instr{
+						{Opcode: code.Push, Operand: int64(1), SourceLine: 1},
+						{Opcode: code.Push, Operand: int64(0), SourceLine: 1},
+						{Opcode: code.Icmp, Operand: 1, SourceLine: 1},
+					},
+					TermOp: code.Jnm,
+					Target: 2,
+					Next:   1,
+				},
+				{
+					ID:     1,
+					Instrs: []code.Instr{{Opcode: code.Push, Operand: true, SourceLine: 1}},
+					TermOp: code.Jmp,
+					Target: 3,
+					Next:   -1,
+				},
+				{
+					ID:     2,
+					Instrs: []code.Instr{{Opcode: code.Push, Operand: false, SourceLine: 1}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   3,
+				},
+				{
+					ID:     3,
+					TermOp: code.Jnm,
+					Target: 5,
+					Next:   4,
+				},
+				{
+					ID:     4,
+					Instrs: []code.Instr{{Opcode: code.Inc, SourceLine: 2}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   5,
+				},
+				{
+					ID:     5,
+					Instrs: []code.Instr{{Opcode: code.Stop, SourceLine: 1}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
 			},
-			want: []code.Instr{
-				{Opcode: code.Push, Operand: int64(1), SourceLine: 1},
-				{Opcode: code.Push, Operand: int64(0), SourceLine: 1},
-				{Opcode: code.Icmp, Operand: 1, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 9, SourceLine: 1},
-				{Opcode: code.Setmatched, Operand: false, SourceLine: 1},
-				{Opcode: code.Mload, Operand: 0, SourceLine: 2},
-				{Opcode: code.Dload, Operand: 0, SourceLine: 2},
-				{Opcode: code.Inc, Operand: nil, SourceLine: 2},
-				{Opcode: code.Setmatched, Operand: true, SourceLine: 1},
-			},
-		},
-		{
-			name: "collapse comparison jm true false jnm",
-			in: []code.Instr{
-				{Opcode: code.Push, Operand: int64(1), SourceLine: 1},
-				{Opcode: code.Push, Operand: int64(0), SourceLine: 1},
-				{Opcode: code.Icmp, Operand: 1, SourceLine: 1},
-				{Opcode: code.Jm, Operand: 6, SourceLine: 1},
-				{Opcode: code.Push, Operand: true, SourceLine: 1},
-				{Opcode: code.Jmp, Operand: 7, SourceLine: 1},
-				{Opcode: code.Push, Operand: false, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 13, SourceLine: 1},
-				{Opcode: code.Setmatched, Operand: false, SourceLine: 1},
-				{Opcode: code.Mload, Operand: 0, SourceLine: 2},
-				{Opcode: code.Dload, Operand: 0, SourceLine: 2},
-				{Opcode: code.Inc, Operand: nil, SourceLine: 2},
-				{Opcode: code.Setmatched, Operand: true, SourceLine: 1},
-			},
-			want: []code.Instr{
-				{Opcode: code.Push, Operand: int64(1), SourceLine: 1},
-				{Opcode: code.Push, Operand: int64(0), SourceLine: 1},
-				{Opcode: code.Icmp, Operand: 1, SourceLine: 1},
-				{Opcode: code.Jm, Operand: 9, SourceLine: 1},
-				{Opcode: code.Setmatched, Operand: false, SourceLine: 1},
-				{Opcode: code.Mload, Operand: 0, SourceLine: 2},
-				{Opcode: code.Dload, Operand: 0, SourceLine: 2},
-				{Opcode: code.Inc, Operand: nil, SourceLine: 2},
-				{Opcode: code.Setmatched, Operand: true, SourceLine: 1},
-			},
-		},
-		{
-			name: "collapse inverted jnm true false jm",
-			in: []code.Instr{
-				{Opcode: code.Scmp, Operand: 0, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 4, SourceLine: 1},
-				{Opcode: code.Push, Operand: true, SourceLine: 1},
-				{Opcode: code.Jmp, Operand: 5, SourceLine: 1},
-				{Opcode: code.Push, Operand: false, SourceLine: 1},
-				{Opcode: code.Jm, Operand: 7, SourceLine: 1},
-				{Opcode: code.Stop, Operand: nil, SourceLine: 1},
-			},
-			want: []code.Instr{
-				{Opcode: code.Scmp, Operand: 0, SourceLine: 1},
-				{Opcode: code.Jm, Operand: 3, SourceLine: 1},
-				{Opcode: code.Stop, Operand: nil, SourceLine: 1},
-			},
-		},
-		{
-			name: "collapse inverted jm false true jnm",
-			in: []code.Instr{
-				{Opcode: code.Scmp, Operand: 0, SourceLine: 1},
-				{Opcode: code.Jm, Operand: 4, SourceLine: 1},
-				{Opcode: code.Push, Operand: false, SourceLine: 1},
-				{Opcode: code.Jmp, Operand: 5, SourceLine: 1},
-				{Opcode: code.Push, Operand: true, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 7, SourceLine: 1},
-				{Opcode: code.Stop, Operand: nil, SourceLine: 1},
-			},
-			want: []code.Instr{
-				{Opcode: code.Scmp, Operand: 0, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 3, SourceLine: 1},
-				{Opcode: code.Stop, Operand: nil, SourceLine: 1},
+			want: []*code.BasicBlock{
+				{
+					ID: 0,
+					Instrs: []code.Instr{
+						{Opcode: code.Push, Operand: int64(1), SourceLine: 1},
+						{Opcode: code.Push, Operand: int64(0), SourceLine: 1},
+						{Opcode: code.Icmp, Operand: 1, SourceLine: 1},
+					},
+					TermOp: code.Jnm,
+					Target: 5,
+					Next:   4,
+				},
+				{
+					ID:     4,
+					Instrs: []code.Instr{{Opcode: code.Inc, SourceLine: 2}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   5,
+				},
+				{
+					ID:     5,
+					Instrs: []code.Instr{{Opcode: code.Stop, SourceLine: 1}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
 			},
 		},
 		{
-			name: "collapse nested or comparisons",
-			in: []code.Instr{
-				{Opcode: code.Match, Operand: 0, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 31, SourceLine: 1},
-				{Opcode: code.Setmatched, Operand: false, SourceLine: 1},
-				{Opcode: code.Push, Operand: 0, SourceLine: 2},
-				{Opcode: code.Capref, Operand: 1, SourceLine: 2},
-				{Opcode: code.Str, Operand: 0, SourceLine: 2},
-				{Opcode: code.Scmp, Operand: 0, SourceLine: 2},
-				{Opcode: code.Jnm, Operand: 10, SourceLine: 2},
-				{Opcode: code.Push, Operand: true, SourceLine: 2},
-				{Opcode: code.Jmp, Operand: 11, SourceLine: 2},
-				{Opcode: code.Push, Operand: false, SourceLine: 2},
-				{Opcode: code.Jm, Operand: 23, SourceLine: 2},
-				{Opcode: code.Push, Operand: 0, SourceLine: 2},
-				{Opcode: code.Capref, Operand: 1, SourceLine: 2},
-				{Opcode: code.Str, Operand: 1, SourceLine: 2},
-				{Opcode: code.Scmp, Operand: 0, SourceLine: 2},
-				{Opcode: code.Jnm, Operand: 19, SourceLine: 2},
-				{Opcode: code.Push, Operand: true, SourceLine: 2},
-				{Opcode: code.Jmp, Operand: 20, SourceLine: 2},
-				{Opcode: code.Push, Operand: false, SourceLine: 2},
-				{Opcode: code.Jm, Operand: 23, SourceLine: 2},
-				{Opcode: code.Push, Operand: false, SourceLine: 2},
-				{Opcode: code.Jmp, Operand: 24, SourceLine: 2},
-				{Opcode: code.Push, Operand: true, SourceLine: 2},
-				{Opcode: code.Jnm, Operand: 30, SourceLine: 2},
-				{Opcode: code.Setmatched, Operand: false, SourceLine: 2},
-				{Opcode: code.Mload, Operand: 0, SourceLine: 3},
-				{Opcode: code.Dload, Operand: 0, SourceLine: 3},
-				{Opcode: code.Inc, Operand: nil, SourceLine: 3},
-				{Opcode: code.Setmatched, Operand: true, SourceLine: 2},
-				{Opcode: code.Setmatched, Operand: true, SourceLine: 1},
+			name: "collapse inverted comparison feeding jm",
+			in: []*code.BasicBlock{
+				{
+					ID:     0,
+					Instrs: []code.Instr{{Opcode: code.Scmp, Operand: 0, SourceLine: 1}},
+					TermOp: code.Jnm,
+					Target: 2,
+					Next:   1,
+				},
+				{
+					ID:     1,
+					Instrs: []code.Instr{{Opcode: code.Push, Operand: true, SourceLine: 1}},
+					TermOp: code.Jmp,
+					Target: 3,
+					Next:   -1,
+				},
+				{
+					ID:     2,
+					Instrs: []code.Instr{{Opcode: code.Push, Operand: false, SourceLine: 1}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   3,
+				},
+				{
+					ID:     3,
+					TermOp: code.Jm,
+					Target: 5,
+					Next:   4,
+				},
+				{
+					ID:     4,
+					Instrs: []code.Instr{{Opcode: code.Inc, SourceLine: 2}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   5,
+				},
+				{
+					ID:     5,
+					Instrs: []code.Instr{{Opcode: code.Stop, SourceLine: 1}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
 			},
-			want: []code.Instr{
-				{Opcode: code.Match, Operand: 0, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 19, SourceLine: 1},
-				{Opcode: code.Setmatched, Operand: false, SourceLine: 1},
-				{Opcode: code.Push, Operand: 0, SourceLine: 2},
-				{Opcode: code.Capref, Operand: 1, SourceLine: 2},
-				{Opcode: code.Str, Operand: 0, SourceLine: 2},
-				{Opcode: code.Scmp, Operand: 0, SourceLine: 2},
-				{Opcode: code.Jm, Operand: 13, SourceLine: 2},
-				{Opcode: code.Push, Operand: 0, SourceLine: 2},
-				{Opcode: code.Capref, Operand: 1, SourceLine: 2},
-				{Opcode: code.Str, Operand: 1, SourceLine: 2},
-				{Opcode: code.Scmp, Operand: 0, SourceLine: 2},
-				{Opcode: code.Jnm, Operand: 18, SourceLine: 2},
-				{Opcode: code.Setmatched, Operand: false, SourceLine: 2},
-				{Opcode: code.Mload, Operand: 0, SourceLine: 3},
-				{Opcode: code.Dload, Operand: 0, SourceLine: 3},
-				{Opcode: code.Inc, Operand: nil, SourceLine: 3},
-				{Opcode: code.Setmatched, Operand: true, SourceLine: 2},
-				{Opcode: code.Setmatched, Operand: true, SourceLine: 1},
-			},
-		},
-		{
-			name: "collapse nested and comparisons",
-			in: []code.Instr{
-				{Opcode: code.Match, Operand: 0, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 14, SourceLine: 1},
-				{Opcode: code.Push, Operand: 0, SourceLine: 1},
-				{Opcode: code.Capref, Operand: 1, SourceLine: 1},
-				{Opcode: code.S2i, Operand: nil, SourceLine: 1},
-				{Opcode: code.Push, Operand: int64(5), SourceLine: 1},
-				{Opcode: code.Icmp, Operand: 1, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 10, SourceLine: 1},
-				{Opcode: code.Push, Operand: true, SourceLine: 1},
-				{Opcode: code.Jmp, Operand: 11, SourceLine: 1},
-				{Opcode: code.Push, Operand: false, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 14, SourceLine: 1},
-				{Opcode: code.Push, Operand: true, SourceLine: 1},
-				{Opcode: code.Jmp, Operand: 15, SourceLine: 1},
-				{Opcode: code.Push, Operand: false, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 18, SourceLine: 1},
-				{Opcode: code.Setmatched, Operand: false, SourceLine: 1},
-				{Opcode: code.Setmatched, Operand: true, SourceLine: 1},
-			},
-			want: []code.Instr{
-				{Opcode: code.Match, Operand: 0, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 10, SourceLine: 1},
-				{Opcode: code.Push, Operand: 0, SourceLine: 1},
-				{Opcode: code.Capref, Operand: 1, SourceLine: 1},
-				{Opcode: code.S2i, Operand: nil, SourceLine: 1},
-				{Opcode: code.Push, Operand: int64(5), SourceLine: 1},
-				{Opcode: code.Icmp, Operand: 1, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 10, SourceLine: 1},
-				{Opcode: code.Setmatched, Operand: false, SourceLine: 1},
-				{Opcode: code.Setmatched, Operand: true, SourceLine: 1},
+			want: []*code.BasicBlock{
+				{
+					ID:     0,
+					Instrs: []code.Instr{{Opcode: code.Scmp, Operand: 0, SourceLine: 1}},
+					TermOp: code.Jnm,
+					Target: 4,
+					Next:   5,
+				},
+				{
+					ID:     4,
+					Instrs: []code.Instr{{Opcode: code.Inc, SourceLine: 2}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   5,
+				},
+				{
+					ID:     5,
+					Instrs: []code.Instr{{Opcode: code.Stop, SourceLine: 1}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
 			},
 		},
 		{
-			name: "cond else jump remapping",
-			in: []code.Instr{
-				{Opcode: code.Push, Operand: int64(1), SourceLine: 2},
-				{Opcode: code.Push, Operand: int64(0), SourceLine: 2},
-				{Opcode: code.Icmp, Operand: 1, SourceLine: 2},
-				{Opcode: code.Jnm, Operand: 6, SourceLine: 2},
-				{Opcode: code.Push, Operand: true, SourceLine: 2},
-				{Opcode: code.Jmp, Operand: 7, SourceLine: 2},
-				{Opcode: code.Push, Operand: false, SourceLine: 2},
-				{Opcode: code.Jnm, Operand: 14, SourceLine: 2},
-				{Opcode: code.Setmatched, Operand: false, SourceLine: 2},
-				{Opcode: code.Mload, Operand: 0, SourceLine: 3},
-				{Opcode: code.Dload, Operand: 0, SourceLine: 3},
-				{Opcode: code.Inc, Operand: nil, SourceLine: 3},
-				{Opcode: code.Setmatched, Operand: true, SourceLine: 2},
-				{Opcode: code.Jmp, Operand: 17, SourceLine: 2},
-				{Opcode: code.Mload, Operand: 1, SourceLine: 5},
-				{Opcode: code.Dload, Operand: 0, SourceLine: 5},
-				{Opcode: code.Inc, Operand: nil, SourceLine: 5},
+			name: "thread empty forwarding blocks and drop dead blocks",
+			in: []*code.BasicBlock{
+				{
+					ID:     0,
+					Instrs: []code.Instr{{Opcode: code.Push, Operand: int64(1), SourceLine: 1}},
+					TermOp: code.Jmp,
+					Target: 1,
+					Next:   -1,
+				},
+				{
+					ID:     1,
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   2,
+				},
+				{
+					ID:     2,
+					TermOp: code.Jmp,
+					Target: 4,
+					Next:   -1,
+				},
+				{
+					ID:     3,
+					Instrs: []code.Instr{{Opcode: code.Inc, SourceLine: 1}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
+				{
+					ID:     4,
+					Instrs: []code.Instr{{Opcode: code.Stop, SourceLine: 1}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
 			},
-			want: []code.Instr{
-				{Opcode: code.Push, Operand: int64(1), SourceLine: 2},
-				{Opcode: code.Push, Operand: int64(0), SourceLine: 2},
-				{Opcode: code.Icmp, Operand: 1, SourceLine: 2},
-				{Opcode: code.Jnm, Operand: 10, SourceLine: 2},
-				{Opcode: code.Setmatched, Operand: false, SourceLine: 2},
-				{Opcode: code.Mload, Operand: 0, SourceLine: 3},
-				{Opcode: code.Dload, Operand: 0, SourceLine: 3},
-				{Opcode: code.Inc, Operand: nil, SourceLine: 3},
-				{Opcode: code.Setmatched, Operand: true, SourceLine: 2},
-				{Opcode: code.Jmp, Operand: 13, SourceLine: 2},
-				{Opcode: code.Mload, Operand: 1, SourceLine: 5},
-				{Opcode: code.Dload, Operand: 0, SourceLine: 5},
-				{Opcode: code.Inc, Operand: nil, SourceLine: 5},
-			},
-		},
-		{
-			name: "eliminate s2i i2s",
-			in: []code.Instr{
-				{Opcode: code.Match, Operand: 0, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 11, SourceLine: 1},
-				{Opcode: code.Setmatched, Operand: false, SourceLine: 1},
-				{Opcode: code.Push, Operand: 0, SourceLine: 2},
-				{Opcode: code.Capref, Operand: 1, SourceLine: 2},
-				{Opcode: code.S2i, Operand: nil, SourceLine: 2},
-				{Opcode: code.I2s, Operand: nil, SourceLine: 2},
-				{Opcode: code.Mload, Operand: 0, SourceLine: 2},
-				{Opcode: code.Dload, Operand: 1, SourceLine: 2},
-				{Opcode: code.Inc, Operand: nil, SourceLine: 2},
-				{Opcode: code.Setmatched, Operand: true, SourceLine: 1},
-			},
-			want: []code.Instr{
-				{Opcode: code.Match, Operand: 0, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 9, SourceLine: 1},
-				{Opcode: code.Setmatched, Operand: false, SourceLine: 1},
-				{Opcode: code.Push, Operand: 0, SourceLine: 2},
-				{Opcode: code.Capref, Operand: 1, SourceLine: 2},
-				{Opcode: code.Mload, Operand: 0, SourceLine: 2},
-				{Opcode: code.Dload, Operand: 1, SourceLine: 2},
-				{Opcode: code.Inc, Operand: nil, SourceLine: 2},
-				{Opcode: code.Setmatched, Operand: true, SourceLine: 1},
+			want: []*code.BasicBlock{
+				{
+					ID:     0,
+					Instrs: []code.Instr{{Opcode: code.Push, Operand: int64(1), SourceLine: 1}},
+					TermOp: code.Jmp,
+					Target: 4,
+					Next:   -1,
+				},
+				{
+					ID:     4,
+					Instrs: []code.Instr{{Opcode: code.Stop, SourceLine: 1}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
 			},
 		},
 		{
-			name: "eliminate i2s s2i",
-			in: []code.Instr{
-				{Opcode: code.Push, Operand: int64(42), SourceLine: 1},
-				{Opcode: code.I2s, Operand: nil, SourceLine: 1},
-				{Opcode: code.S2i, Operand: nil, SourceLine: 1},
-				{Opcode: code.Stop, Operand: nil, SourceLine: 1},
+			name: "eliminate reversed cast pairs",
+			in: []*code.BasicBlock{
+				{
+					ID: 0,
+					Instrs: []code.Instr{
+						{Opcode: code.Capref, Operand: 1, SourceLine: 1},
+						{Opcode: code.S2i, SourceLine: 1},
+						{Opcode: code.I2s, SourceLine: 1},
+						{Opcode: code.Push, Operand: int64(1), SourceLine: 2},
+						{Opcode: code.I2s, SourceLine: 2},
+						{Opcode: code.S2i, SourceLine: 2},
+					},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
 			},
-			want: []code.Instr{
-				{Opcode: code.Push, Operand: int64(42), SourceLine: 1},
-				{Opcode: code.Stop, Operand: nil, SourceLine: 1},
+			want: []*code.BasicBlock{
+				{
+					ID: 0,
+					Instrs: []code.Instr{
+						{Opcode: code.Capref, Operand: 1, SourceLine: 1},
+						{Opcode: code.Push, Operand: int64(1), SourceLine: 2},
+					},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
 			},
 		},
 		{
 			name: "preserve strtol s2i with base operand",
-			in: []code.Instr{
-				{Opcode: code.Str, Operand: 0, SourceLine: 1},
-				{Opcode: code.Push, Operand: int64(16), SourceLine: 1},
-				{Opcode: code.S2i, Operand: 2, SourceLine: 1},
-				{Opcode: code.I2s, Operand: nil, SourceLine: 1},
+			in: []*code.BasicBlock{
+				{
+					ID: 0,
+					Instrs: []code.Instr{
+						{Opcode: code.Str, Operand: 0, SourceLine: 1},
+						{Opcode: code.Push, Operand: int64(16), SourceLine: 1},
+						{Opcode: code.S2i, Operand: 2, SourceLine: 1},
+						{Opcode: code.I2s, SourceLine: 1},
+					},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
 			},
-			want: []code.Instr{
-				{Opcode: code.Str, Operand: 0, SourceLine: 1},
-				{Opcode: code.Push, Operand: int64(16), SourceLine: 1},
-				{Opcode: code.S2i, Operand: 2, SourceLine: 1},
-				{Opcode: code.I2s, Operand: nil, SourceLine: 1},
+			want: []*code.BasicBlock{
+				{
+					ID: 0,
+					Instrs: []code.Instr{
+						{Opcode: code.Str, Operand: 0, SourceLine: 1},
+						{Opcode: code.Push, Operand: int64(16), SourceLine: 1},
+						{Opcode: code.S2i, Operand: 2, SourceLine: 1},
+						{Opcode: code.I2s, SourceLine: 1},
+					},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
 			},
 		},
 		{
-			name: "preserve cast pair when second instruction is jump target",
-			in: []code.Instr{
-				{Opcode: code.Jmp, Operand: 2, SourceLine: 1},
-				{Opcode: code.S2i, Operand: nil, SourceLine: 1},
-				{Opcode: code.I2s, Operand: nil, SourceLine: 1},
+			name: "do not fold casts across block boundaries",
+			in: []*code.BasicBlock{
+				{
+					ID:     0,
+					Instrs: []code.Instr{{Opcode: code.S2i, SourceLine: 1}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   1,
+				},
+				{
+					ID:     1,
+					Instrs: []code.Instr{{Opcode: code.I2s, SourceLine: 1}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
 			},
-			want: []code.Instr{
-				{Opcode: code.Jmp, Operand: 2, SourceLine: 1},
-				{Opcode: code.S2i, Operand: nil, SourceLine: 1},
-				{Opcode: code.I2s, Operand: nil, SourceLine: 1},
-			},
-		},
-		{
-			name: "preserve diamond when internal instruction is jump target",
-			in: []code.Instr{
-				{Opcode: code.Jmp, Operand: 2, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 4, SourceLine: 1},
-				{Opcode: code.Push, Operand: true, SourceLine: 1},
-				{Opcode: code.Jmp, Operand: 5, SourceLine: 1},
-				{Opcode: code.Push, Operand: false, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 7, SourceLine: 1},
-				{Opcode: code.Stop, Operand: nil, SourceLine: 1},
-			},
-			want: []code.Instr{
-				{Opcode: code.Jmp, Operand: 2, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 4, SourceLine: 1},
-				{Opcode: code.Push, Operand: true, SourceLine: 1},
-				{Opcode: code.Jmp, Operand: 5, SourceLine: 1},
-				{Opcode: code.Push, Operand: false, SourceLine: 1},
-				{Opcode: code.Jnm, Operand: 7, SourceLine: 1},
-				{Opcode: code.Stop, Operand: nil, SourceLine: 1},
+			want: []*code.BasicBlock{
+				{
+					ID:     0,
+					Instrs: []code.Instr{{Opcode: code.S2i, SourceLine: 1}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   1,
+				},
+				{
+					ID:     1,
+					Instrs: []code.Instr{{Opcode: code.I2s, SourceLine: 1}},
+					TermOp: code.Bad,
+					Target: -1,
+					Next:   -1,
+				},
 			},
 		},
 	}
@@ -346,42 +345,8 @@ func TestOptimiseProgram(t *testing.T) {
 	for _, tc := range tests {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
-			got := opt.OptimiseProgram(tc.in)
+			got := opt.OptimiseBlocks(tc.in)
 			testutil.ExpectNoDiff(t, tc.want, got, testutil.AllowUnexported(code.Instr{}))
 		})
 	}
-}
-
-func TestOptimiseBytecode(t *testing.T) {
-	// Ensure nil is safe.
-	opt.OptimiseBytecode(nil)
-
-	obj := &code.Object{
-		Program: []code.Instr{
-			{Opcode: code.Push, Operand: int64(1), SourceLine: 1},
-			{Opcode: code.I2s, Operand: nil, SourceLine: 1},
-			{Opcode: code.S2i, Operand: nil, SourceLine: 1},
-		},
-		InitProgram: []code.Instr{
-			{Opcode: code.Icmp, Operand: 1, SourceLine: 1},
-			{Opcode: code.Jnm, Operand: 4, SourceLine: 1},
-			{Opcode: code.Push, Operand: true, SourceLine: 1},
-			{Opcode: code.Jmp, Operand: 5, SourceLine: 1},
-			{Opcode: code.Push, Operand: false, SourceLine: 1},
-			{Opcode: code.Jnm, Operand: 7, SourceLine: 1},
-			{Opcode: code.Stop, Operand: nil, SourceLine: 1},
-		},
-	}
-	opt.OptimiseBytecode(obj)
-
-	wantProg := []code.Instr{
-		{Opcode: code.Push, Operand: int64(1), SourceLine: 1},
-	}
-	wantInit := []code.Instr{
-		{Opcode: code.Icmp, Operand: 1, SourceLine: 1},
-		{Opcode: code.Jnm, Operand: 3, SourceLine: 1},
-		{Opcode: code.Stop, Operand: nil, SourceLine: 1},
-	}
-	testutil.ExpectNoDiff(t, wantProg, obj.Program, testutil.AllowUnexported(code.Instr{}))
-	testutil.ExpectNoDiff(t, wantInit, obj.InitProgram, testutil.AllowUnexported(code.Instr{}))
 }
